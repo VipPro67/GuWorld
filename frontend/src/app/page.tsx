@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,7 +11,9 @@ import { useUIStore } from "@/store/useUIStore";
 import { Registration } from "@/components/Registration";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { LevelZeroView } from "@/components/LevelZeroView";
-import { Sparkles, X, Handshake, Store, HelpCircle, LogOut, Compass, Gem, Swords, ShieldCheck } from "@/lib/icons";
+import { Sparkles, Handshake, Store, HelpCircle, LogOut, Compass, Gem, Swords, ShieldCheck } from "@/lib/icons";
+import { FeatureViewShell } from "@/components/FeatureViewShell";
+import { GameModal } from "@/components/ui/GameModal";
 import { LegalModal, LegalDocType } from "@/components/legal/LegalModal";
 import { LegalFooter } from "@/components/legal/LegalFooter";
 import { PlaytimeWarningModal } from "@/components/legal/PlaytimeWarningModal";
@@ -69,7 +71,6 @@ const LobbyView = dynamic(() => import("@/components/LobbyView").then(m => m.Lob
 export default function Home() {
   const router = useRouter();
   const [worldConnected, setWorldConnected] = useState(false);
-  const [isMobileHeaderHidden, setIsMobileHeaderHidden] = useState(false);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [legalDocType, setLegalDocType] = useState<LegalDocType>("TOS");
   const [accountDeletionOpen, setAccountDeletionOpen] = useState(false);
@@ -211,79 +212,10 @@ export default function Home() {
   const showChangelog = useUIStore((s) => s.showChangelog);
   const setShowChangelog = useUIStore((s) => s.setShowChangelog);
   const { playtimeMinutes, show180Modal, dismiss180Modal } = usePlaytimeWarning(Boolean(player));
-  const mainContentRef = useRef<HTMLElement>(null);
-  const featureDialogRef = useRef<HTMLElement>(null);
-  const changelogDialogRef = useRef<HTMLDivElement>(null);
   const featureDialogOpen = Boolean(
     player && !player.active_combat && !activeCombatReplay && player.rank !== 0 && !player.needs_onboarding &&
     currentView !== "dashboard" && currentView !== "practice-room"
   );
-
-  useEffect(() => {
-    const mobileQuery = window.matchMedia("(max-width: 639px)");
-    const lastScrollPositions = new WeakMap<HTMLElement, number>();
-
-    const resetHeader = () => setIsMobileHeaderHidden(false);
-    const handleScroll = (event: Event) => {
-      if (!mobileQuery.matches) return;
-      const main = mainContentRef.current;
-      const target = event.target;
-      if (!main || !(target instanceof HTMLElement) || !main.contains(target)) return;
-
-      const scrollTop = target === main ? main.scrollTop : target.scrollTop;
-      const previousScrollTop = lastScrollPositions.get(target) ?? scrollTop;
-      lastScrollPositions.set(target, scrollTop);
-
-      if (scrollTop <= 12) {
-        setIsMobileHeaderHidden(false);
-      } else if (Math.abs(scrollTop - previousScrollTop) > 6) {
-        setIsMobileHeaderHidden(scrollTop > previousScrollTop);
-      }
-    };
-
-    if (!mobileQuery.matches) resetHeader();
-    mobileQuery.addEventListener("change", resetHeader);
-    document.addEventListener("scroll", handleScroll, true);
-    return () => {
-      mobileQuery.removeEventListener("change", resetHeader);
-      document.removeEventListener("scroll", handleScroll, true);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!featureDialogOpen) return;
-    const dialog = featureDialogRef.current;
-    if (!dialog) return;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const getControls = () => dialog.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-    );
-    (getControls()[0] || dialog).focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setView("dashboard");
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const controls = getControls();
-      if (!controls.length) {
-        event.preventDefault();
-        dialog.focus();
-      } else if (event.shiftKey && document.activeElement === controls[0]) {
-        event.preventDefault();
-        controls[controls.length - 1].focus();
-      } else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) {
-        event.preventDefault();
-        controls[0].focus();
-      }
-    };
-    dialog.addEventListener("keydown", onKeyDown);
-    return () => {
-      dialog.removeEventListener("keydown", onKeyDown);
-      if (previousFocus?.isConnected) previousFocus.focus();
-    };
-  }, [featureDialogOpen, setView]);
 
   useEffect(() => {
     if (currentView === "wiki") router.replace("/wiki");
@@ -309,41 +241,6 @@ export default function Home() {
     setDontShowToday(false);
     setShowChangelog(false);
   }, [dontShowToday, setShowChangelog]);
-
-  useEffect(() => {
-    if (!showChangelog) return;
-    const dialog = changelogDialogRef.current;
-    if (!dialog) return;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const getControls = () => dialog.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
-    );
-    (getControls()[0] || dialog).focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        handleCloseChangelog();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const controls = getControls();
-      if (!controls.length) {
-        event.preventDefault();
-        dialog.focus();
-      } else if (event.shiftKey && document.activeElement === controls[0]) {
-        event.preventDefault();
-        controls[controls.length - 1].focus();
-      } else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) {
-        event.preventDefault();
-        controls[0].focus();
-      }
-    };
-    dialog.addEventListener("keydown", onKeyDown);
-    return () => {
-      dialog.removeEventListener("keydown", onKeyDown);
-      if (previousFocus?.isConnected) previousFocus.focus();
-    };
-  }, [showChangelog, handleCloseChangelog]);
 
   // 1. Session Restoration on Mount
   useEffect(() => {
@@ -485,80 +382,13 @@ export default function Home() {
     );
   }
 
-  const isFullBleedView = currentView === "practice-room";
-  const isWideFeatureView = ["explore", "mmo-world", "aperture", "sect", "shop", "auction", "premium-store", "premium-shop", "topup", "arena", "infinite-tower", "death-arena", "martial-arena"].includes(currentView);
-
-  const viewTitles: Record<string, string> = {
-    dashboard: "Sảnh chính",
-    explore: "Khám phá dã ngoại",
-    "practice-room": "Phòng tập",
-    cultivation: "Tu luyện",
-    character: "Nhân vật",
-    inventory: "Túi đồ",
-    "inventory-gu": "Cổ trùng",
-    party: "Tổ đội",
-    refine: "Luyện Cổ",
-    topup: "Nạp",
-    "premium-shop": "Cửa hàng tiên ngọc",
-    "premium-store": "Cửa hàng",
-    shop: "Thương hội",
-    auction: "Chợ Tiên",
-    arena: "Đấu trường",
-    "infinite-tower": "Tháp Chiến Thuật",
-    "death-arena": "Sinh tử đài",
-    "martial-arena": "Đại Hội Võ Thuật",
-    leaderboard: "Bảng xếp hạng",
-    gacha: "Tiên duyên",
-    achievements: "Thành tựu",
-    pets: "Dị nhân",
-    aperture: "Tiên khiếu",
-    "dream-realm": "Mộng Cảnh",
-    dungeon: "Bí cảnh & Truyền thừa",
-    sect: "Tông môn",
-    "combat-history": "Lịch sử chiến đấu",
-    feedback: "Góp ý",
-    "audit-logs": "Nhật ký hệ thống",
-    "mmo-world": "Khám phá dã ngoại",
-    utilities: "Tiện ích",
-  };
-
-  const viewArtwork: Record<string, string> = {
-    character: "/assets/world/form-reckless-savage.webp",
-    inventory: "/assets/world/spirit-beast.webp",
-    "inventory-gu": "/assets/world/spirit-beast.webp",
-    refine: "/assets/world/spirit-herb.webp",
-    cultivation: "/assets/world/spirit-herb.webp",
-    aperture: "/assets/world/ground-moss.webp",
-    "premium-store": "/assets/items/icons/chest.webp",
-    "premium-shop": "/assets/items/icons/crystal.webp",
-    shop: "/assets/items/icons/gourd.webp",
-    auction: "/assets/items/icons/crystal.webp",
-    pets: "/assets/world/spirit-beast.webp",
-    sect: "/assets/world/cultivator.webp",
-    arena: "/assets/world/form-six-arm-ice-demon.webp",
-    "infinite-tower": "/assets/world/form-reckless-savage.webp",
-    "death-arena": "/assets/world/form-six-arm-ice-demon.webp",
-    "martial-arena": "/assets/world/form-reckless-savage.webp",
-    achievements: "/assets/items/icons/star.webp",
-    utilities: "/assets/items/icons/formation.webp",
-    gacha: "/assets/items/icons/star.webp",
-    leaderboard: "/assets/items/icons/star.webp",
-    "dream-realm": "/assets/world/spirit-beast.webp",
-    dungeon: "/assets/world/great-regions-atlas.png",
-    feedback: "/assets/items/icons/scroll.webp",
-    "audit-logs": "/assets/items/icons/map.webp",
-    "combat-history": "/assets/items/icons/blade.webp",
-    party: "/assets/world/spirit-beast.webp",
-    topup: "/assets/items/icons/coin.webp",
-  };
-
   return (
     <div className="mmo-paper-theme h-[100dvh] min-h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden p-0 relative">
       <a href="#main-content" className="skip-link">Bỏ qua đến nội dung chính</a>
       {/* Top Header Navigation */}
       <header
         inert={showChangelog}
-        className={`w-full max-w-[1600px] px-2 sm:px-6 mx-auto py-2.5 sm:py-3 border-b border-[var(--border-default)] flex justify-between items-center gap-3 shrink-0 bg-zinc-950/80 backdrop-blur-md sticky top-0 z-30 transition-transform duration-200 focus-within:translate-y-0 focus-within:mb-0 ${isMobileHeaderHidden ? "-translate-y-full -mb-[65px]" : ""}`}
+        className="w-full max-w-[1600px] px-2 sm:px-6 mx-auto py-2 sm:py-3 border-b border-[var(--border-default)] flex justify-between items-center gap-3 shrink-0 bg-zinc-950/80 backdrop-blur-md sticky top-0 z-30"
       >
         <div className="flex items-center gap-3 sm:gap-6">
           <button
@@ -633,7 +463,7 @@ export default function Home() {
       </header>
 
       {/* Main Content Area */}
-      <main ref={mainContentRef} id="main-content" inert={showChangelog} tabIndex={-1} className={`w-full flex-1 min-h-0 max-w-none px-0 mx-0 flex flex-col ${player ? "overflow-hidden" : "overflow-y-auto"}`}>
+      <main id="main-content" inert={showChangelog} tabIndex={-1} className={`w-full flex-1 min-h-0 max-w-none px-0 mx-0 flex flex-col ${player ? "overflow-hidden" : "overflow-y-auto"}`}>
         {!player ? (
           <div className="relative isolate flex-1 min-h-full w-full overflow-x-clip bg-[#101814]">
             <div
@@ -751,35 +581,7 @@ export default function Home() {
               <LobbyView />
             </div>
             {currentView !== "dashboard" && (
-              <div className={`absolute inset-0 z-[45] flex items-center justify-center ${isFullBleedView ? "" : "bg-black/55 backdrop-blur-[2px] md:p-4"}`}>
-                <section
-                  ref={featureDialogRef}
-                  role="dialog"
-                  aria-modal="true"
-                  aria-label={viewTitles[currentView] || "Chức năng"}
-                  tabIndex={-1}
-                  className={`mmo-panel-theme mmo-paper-theme mmo-paper-surface relative flex h-full w-full flex-col overflow-hidden text-[var(--text-primary,#f4e8cb)] ${isFullBleedView ? "" : `md:h-[min(90dvh,900px)] md:max-h-[90dvh] md:rounded-2xl ${isWideFeatureView ? "md:w-[min(76vw,1100px)]" : "md:w-[min(64vw,820px)]"}`}`}
-                >
-                  {!isFullBleedView && (
-                  <div className="mmo-paper-heading relative isolate flex min-h-14 shrink-0 items-center justify-between gap-3 overflow-hidden px-4 sm:px-5">
-                    {viewArtwork[currentView] && <img src={viewArtwork[currentView]} alt="" aria-hidden="true" loading="lazy" className="pointer-events-none absolute right-12 top-0 h-full w-20 object-contain opacity-25 sm:right-16 sm:w-24" />}
-                    <div className="relative z-[1] min-w-0">
-                      <div className="truncate font-serif text-base font-semibold text-[var(--text-primary,#f4e8cb)]">{viewTitles[currentView] || "Chức năng"}</div>
-                      <div className="hidden text-[10px] uppercase tracking-[.2em] text-[#795a34] sm:block">Cổ Giới · Bảng điều khiển</div>
-                    </div>
-                    <div className="relative z-[1] flex shrink-0 items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setView("dashboard")}
-                        aria-label="Đóng bảng điều khiển"
-                        className="mmo-bamboo-action grid h-11 w-11 shrink-0 place-items-center cursor-pointer"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                  )}
-                  <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 pb-28 sm:p-4 sm:pb-8 ${isFullBleedView ? "p-0" : ""}`}>
+              <FeatureViewShell currentView={currentView} onClose={() => setView("dashboard")}>
         {isExploreView ? (
           <div className="w-full h-full min-h-0 overflow-y-auto">
             <ExplorationMap player={player} />
@@ -949,9 +751,7 @@ export default function Home() {
         ) : (
           <div className="py-12 text-center font-mono text-zinc-500">Giao diện không khả dụng</div>
         )}
-                </div>
-                </section>
-              </div>
+              </FeatureViewShell>
             )}
           </div>
         )}
@@ -985,56 +785,16 @@ export default function Home() {
       )}
 
       {/* Changelog Modal */}
-      {player && showChangelog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain p-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:p-4 bg-[var(--bg-primary)] animate-fade-in" onClick={handleCloseChangelog}>
-          <div ref={changelogDialogRef} role="dialog" aria-modal="true" aria-labelledby="changelog-title" tabIndex={-1} className="relative w-full max-w-xl max-h-[90dvh] sm:max-h-[85dvh] flex flex-col bg-[var(--bg-surface)] border border-amber-300/20 rounded-3xl p-4 sm:p-5 shadow-[0_28px_90px_rgba(0,0,0,.65)] overflow-hidden overscroll-contain animate-scale-up" onClick={e => e.stopPropagation()}>
-            <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/5 rounded-full blur-xl pointer-events-none" />
-            <div className="flex items-center justify-between mb-4 shrink-0">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-amber-400" />
-                <h3 id="changelog-title" className="text-base font-serif font-bold text-[var(--text-primary)]">Cập Nhật Mới!</h3>
-              </div>
-              <button aria-label="Đóng cập nhật mới" onClick={handleCloseChangelog} className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-300 cursor-pointer"><X className="w-4 h-4" /></button>
-            </div>
-            <div tabIndex={0} aria-label="Chi tiết bản cập nhật" className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1 custom-scrollbar">
-              <section className="relative isolate overflow-hidden rounded-2xl border border-amber-300/20 bg-gradient-to-br from-amber-950/70 via-zinc-950/80 to-emerald-950/50 p-4 sm:p-5">
-                <img src="/assets/world/form-six-arm-ice-demon.webp" alt="" aria-hidden="true" className="pointer-events-none absolute -right-4 -top-8 h-36 w-40 object-contain opacity-35 sm:h-44 sm:w-48" />
-                <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-r from-zinc-950/10 via-zinc-950/30 to-zinc-950/75" />
-                <div className="relative z-[1] max-w-[78%]">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/25 bg-amber-400/10 px-2 py-1 text-[9px] font-mono uppercase tracking-[.18em] text-amber-200"><Sparkles className="h-3 w-3" /> Bản cập nhật mới</span>
-                  <h4 className="mt-2 font-serif text-xl font-bold text-amber-100">Môn Hộ Tiên Khiếu xuất thế</h4>
-                  <p className="mt-1 text-[11px] leading-relaxed text-stone-300/80">Dấu tích của những phúc địa và động thiên cổ vừa hiện trên bản đồ Ngũ Vực.</p>
-                </div>
-                <span className="absolute bottom-3 right-4 font-mono text-[10px] text-amber-100/50">Tân cơ duyên</span>
-              </section>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <article className="rounded-xl border border-amber-400/30 bg-amber-950/35 p-3 sm:col-span-2">
-                  <span className="text-lg">🧪</span><h4 className="mt-1 text-xs font-bold text-amber-200">Mới: Cổ Tự Sáng Tạo &amp; 9 Bậc Cảnh Giới Lưu Phái</h4>
-                  <p className="mt-1 text-[10px] leading-relaxed text-slate-200/85">Mở tab <strong>Sáng Tạo Cổ</strong> trong Lò Luyện để nghiền Cổ mẫu mở khóa mảnh effect chiến đấu, tự lắp ghép Cổ Trùng trong trần <em>Power Budget</em> và chia sẻ vào kho chung toàn server. Hệ thống Cảnh Giới Lưu Phái nay chia làm <strong>9 bậc</strong> (thêm 4 bậc <em>Chuẩn Đại Sư, Chuẩn Tông Sư, Chuẩn Đại Tông Sư, Chuẩn Vô Thượng</em>) và Đạo Ngân Luyện Đạo chuyển sang khuếch đại phần Cảnh giới khi luyện cổ.</p>
-                </article>
-                <article className="rounded-xl border border-sky-400/20 bg-sky-950/30 p-3">
-                  <span className="text-lg">⚔️</span><h4 className="mt-1 text-xs font-bold text-sky-200">Giao chiến theo lượt</h4>
-                  <p className="mt-1 text-[10px] leading-relaxed text-slate-300/75">Chạm trán quái khi bước vào ô có quái.</p>
-                </article>
-                <article className="rounded-xl border border-rose-400/20 bg-rose-950/30 p-3">
-                  <span className="text-lg">💀</span><h4 className="mt-1 text-xs font-bold text-rose-200">Tử đạo có giá</h4>
-                  <p className="mt-1 text-[10px] leading-relaxed text-slate-300/75">Một phần chiến lợi phẩm bị hủy; phần còn lại rơi tại chỗ.</p>
-                </article>
-                <article className="rounded-xl border border-orange-400/20 bg-orange-950/30 p-3">
-                  <span className="text-lg">🔥</span><h4 className="mt-1 text-xs font-bold text-orange-200">Sát khí & vùng an toàn</h4>
-                  <p className="mt-1 text-[10px] leading-relaxed text-slate-300/75">Sát khí cao ảnh hưởng bảo hộ và nguy cơ rơi Cổ khi bại trận.</p>
-                </article>
-                <article className="rounded-xl border border-emerald-400/20 bg-emerald-950/30 p-3">
-                  <span className="text-lg">🛡️</span><h4 className="mt-1 text-xs font-bold text-emerald-200">Hồi sinh & miễn chiến</h4>
-                  <p className="mt-1 text-[10px] leading-relaxed text-slate-300/75">Hồi sinh gần khu an toàn; nạn nhân PvP được miễn chiến 10 phút.</p>
-                </article>
-                <article className="rounded-xl border border-violet-400/20 bg-violet-950/30 p-3 sm:col-span-2">
-                  <span className="text-lg">🌀</span><h4 className="mt-1 text-xs font-bold text-violet-200">Phúc địa và động thiên vô chủ</h4>
-                  <p className="mt-1 text-[10px] leading-relaxed text-slate-300/75">Hãy thám sát bản đồ để tìm Môn Hộ các Động Thiên & Phúc Địa công cộng rải rác khắp Ngũ Vực (Hồ Tiên, Hắc Phàm, Lạc Thiên, Khí Hải, Thất Tinh, Vương Đình, Bồng Lai, Huyết Hải...). Khi đã dò ra, đạo hữu có thể bước vào khám phá, tranh đoạt và thu hoạch tài nguyên chung. Người đủ cảnh giới lưu phái mới có thể hấp thụ một khiếu; khi chủ nhân thọ tận, Tiên Khiếu của họ cũng có thể hóa thành cơ duyên vô chủ.</p>
-                </article>
-              </div>
-            </div>
-             <label className="flex items-center gap-2 mt-4 mb-1 text-xs text-[var(--text-secondary)] cursor-pointer select-none shrink-0">
+      <GameModal
+        open={Boolean(player && showChangelog)}
+        onClose={handleCloseChangelog}
+        title="Cập Nhật Mới!"
+        size="xl"
+        presentation="sheet"
+        layer="elevated"
+        footer={
+          <div className="flex w-full flex-col gap-3">
+            <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={dontShowToday}
@@ -1043,20 +803,63 @@ export default function Home() {
               />
               Không hiển thị lại hôm nay
             </label>
-            <div className="flex gap-2.5 mt-2 shrink-0">
+            <div className="flex gap-2.5">
               <Link
                 href="/wiki"
-                className="flex-1 py-2 border border-amber-600/30 hover:border-amber-500/50 text-amber-400 hover:text-amber-300 rounded-xl text-xs font-semibold transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] cursor-pointer text-center flex items-center justify-center gap-1.5"
+                className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-600/30 py-2 text-center text-xs font-semibold text-amber-400 transition-colors hover:border-amber-500/50 hover:text-amber-300 cursor-pointer"
               >
                 📖 Xem Game Wiki
               </Link>
-              <button onClick={handleCloseChangelog} className="flex min-h-11 flex-1 items-center justify-center rounded-xl bg-amber-600 py-2 text-zinc-950 text-xs font-semibold transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] hover:bg-amber-500 cursor-pointer">
+              <button
+                type="button"
+                onClick={handleCloseChangelog}
+                className="flex min-h-11 flex-1 items-center justify-center rounded-xl bg-amber-600 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-amber-500 cursor-pointer"
+              >
                 Đã hiểu!
               </button>
             </div>
           </div>
+        }
+      >
+        <div className="space-y-3">
+          <section className="relative isolate overflow-hidden rounded-2xl border border-amber-300/20 bg-gradient-to-br from-amber-950/70 via-zinc-950/80 to-emerald-950/50 p-4 sm:p-5">
+            <img src="/assets/world/form-six-arm-ice-demon.webp" alt="" aria-hidden="true" className="pointer-events-none absolute -right-4 -top-8 h-36 w-40 object-contain opacity-35 sm:h-44 sm:w-48" />
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-r from-zinc-950/10 via-zinc-950/30 to-zinc-950/75" />
+            <div className="relative z-[1] max-w-[78%]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/25 bg-amber-400/10 px-2 py-1 text-[9px] font-mono uppercase tracking-[.18em] text-amber-200"><Sparkles className="h-3 w-3" /> Bản cập nhật mới</span>
+              <h4 className="mt-2 font-serif text-xl font-bold text-amber-100">Môn Hộ Tiên Khiếu xuất thế</h4>
+              <p className="mt-1 text-xs leading-relaxed text-stone-300/80">Dấu tích của những phúc địa và động thiên cổ vừa hiện trên bản đồ Ngũ Vực.</p>
+            </div>
+            <span className="absolute bottom-3 right-4 font-mono text-[10px] text-amber-100/50">Tân cơ duyên</span>
+          </section>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <article className="rounded-xl border border-amber-400/30 bg-amber-950/35 p-3 sm:col-span-2">
+              <span className="text-lg">🧪</span><h4 className="mt-1 text-xs font-bold text-amber-200">Mới: Cổ Tự Sáng Tạo &amp; 9 Bậc Cảnh Giới Lưu Phái</h4>
+              <p className="mt-1 text-xs leading-relaxed text-slate-200/85">Mở tab <strong>Sáng Tạo Cổ</strong> trong Lò Luyện để nghiền Cổ mẫu mở khóa mảnh effect chiến đấu, tự lắp ghép Cổ Trùng trong trần <em>Power Budget</em> và chia sẻ vào kho chung toàn server. Hệ thống Cảnh Giới Lưu Phái nay chia làm <strong>9 bậc</strong> (thêm 4 bậc <em>Chuẩn Đại Sư, Chuẩn Tông Sư, Chuẩn Đại Tông Sư, Chuẩn Vô Thượng</em>) và Đạo Ngân Luyện Đạo chuyển sang khuếch đại phần Cảnh giới khi luyện cổ.</p>
+            </article>
+            <article className="rounded-xl border border-sky-400/20 bg-sky-950/30 p-3">
+              <span className="text-lg">⚔️</span><h4 className="mt-1 text-xs font-bold text-sky-200">Giao chiến theo lượt</h4>
+              <p className="mt-1 text-xs leading-relaxed text-slate-300/75">Chạm trán quái khi bước vào ô có quái.</p>
+            </article>
+            <article className="rounded-xl border border-rose-400/20 bg-rose-950/30 p-3">
+              <span className="text-lg">💀</span><h4 className="mt-1 text-xs font-bold text-rose-200">Tử đạo có giá</h4>
+              <p className="mt-1 text-xs leading-relaxed text-slate-300/75">Một phần chiến lợi phẩm bị hủy; phần còn lại rơi tại chỗ.</p>
+            </article>
+            <article className="rounded-xl border border-orange-400/20 bg-orange-950/30 p-3">
+              <span className="text-lg">🔥</span><h4 className="mt-1 text-xs font-bold text-orange-200">Sát khí & vùng an toàn</h4>
+              <p className="mt-1 text-xs leading-relaxed text-slate-300/75">Sát khí cao ảnh hưởng bảo hộ và nguy cơ rơi Cổ khi bại trận.</p>
+            </article>
+            <article className="rounded-xl border border-emerald-400/20 bg-emerald-950/30 p-3">
+              <span className="text-lg">🛡️</span><h4 className="mt-1 text-xs font-bold text-emerald-200">Hồi sinh & miễn chiến</h4>
+              <p className="mt-1 text-xs leading-relaxed text-slate-300/75">Hồi sinh gần khu an toàn; nạn nhân PvP được miễn chiến 10 phút.</p>
+            </article>
+            <article className="rounded-xl border border-violet-400/20 bg-violet-950/30 p-3 sm:col-span-2">
+              <span className="text-lg">🌀</span><h4 className="mt-1 text-xs font-bold text-violet-200">Phúc địa và động thiên vô chủ</h4>
+              <p className="mt-1 text-xs leading-relaxed text-slate-300/75">Hãy thám sát bản đồ để tìm Môn Hộ các Động Thiên & Phúc Địa công cộng rải rác khắp Ngũ Vực (Hồ Tiên, Hắc Phàm, Lạc Thiên, Khí Hải, Thất Tinh, Vương Đình, Bồng Lai, Huyết Hải...). Khi đã dò ra, đạo hữu có thể bước vào khám phá, tranh đoạt và thu hoạch tài nguyên chung. Người đủ cảnh giới lưu phái mới có thể hấp thụ một khiếu; khi chủ nhân thọ tận, Tiên Khiếu của họ cũng có thể hóa thành cơ duyên vô chủ.</p>
+            </article>
+          </div>
         </div>
-      )}
+      </GameModal>
 
       {/* Inspect Player Profile Modal */}
       {inspectedProfile && <PlayerProfileModal />}
@@ -1066,84 +869,104 @@ export default function Home() {
       <TrackingRadarDrawer />
 
       {/* Direct Trade Overlays */}
-      {activeTrade && activeTrade.status === "PENDING" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain p-4 bg-[var(--bg-primary)] animate-fade-in">
-          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-3xl p-6 shadow-2xl relative text-center flex flex-col gap-5 animate-scale-up">
-            <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/5 rounded-full blur-xl pointer-events-none" />
-
-            <div className="w-12 h-12 rounded-full bg-emerald-950/50 border border-emerald-500/20 flex items-center justify-center mx-auto">
-              <Handshake className="w-6 h-6 text-emerald-400 animate-pulse" />
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="text-lg font-serif font-bold text-[var(--text-primary)]">
-                {player?.username === activeTrade.receiver_username ? "Yêu Cầu Giao Dịch" : "Đang Kết Nối"}
-              </h3>
-              <p className="text-xs text-[var(--text-secondary)] font-serif leading-relaxed">
-                {player?.username === activeTrade.receiver_username ? (
-                  <>
-                    Cổ sư <span className="text-emerald-400 font-bold">{activeTrade.sender_username}</span> đang phát tín hiệu Thông Thiên Cổ muốn giao dịch trực tiếp với đạo hữu.
-                  </>
-                ) : (
-                  <>
-                    Đang thiết lập tần số giao dịch với cổ sư <span className="text-emerald-400 font-bold">{activeTrade.receiver_username}</span> qua Thông Thiên Cổ...
-                  </>
-                )}
-              </p>
-            </div>
-
-            <div className="flex gap-3 justify-center">
+      <GameModal
+        open={Boolean(activeTrade && activeTrade.status === "PENDING")}
+        onClose={() => {
+          if (activeTrade) {
+            if (player?.username === activeTrade.receiver_username) void declineTrade(activeTrade.id);
+            else void cancelTrade(activeTrade.id);
+          }
+        }}
+        title={player?.username === activeTrade?.receiver_username ? "Yêu Cầu Giao Dịch" : "Đang Kết Nối"}
+        size="md"
+        presentation="dialog"
+        layer="elevated"
+        showCloseButton={false}
+        closeOnOverlayClick={false}
+        footer={
+          activeTrade ? (
+            <div className="flex w-full justify-center gap-3">
               {player?.username === activeTrade.receiver_username ? (
                 <>
                   <button
+                    type="button"
                     onClick={() => declineTrade(activeTrade.id)}
-                    className="px-5 py-2.5 rounded-xl text-xs font-serif font-bold bg-zinc-900 hover:bg-red-950/20 text-zinc-400 hover:text-red-400 border border-zinc-800 hover:border-red-900/10 transition-colors cursor-pointer"
+                    className="min-h-11 px-5 py-2.5 rounded-xl text-xs font-serif font-bold bg-zinc-900 hover:bg-red-950/20 text-zinc-400 hover:text-red-400 border border-zinc-800 hover:border-red-900/10 transition-colors cursor-pointer"
                   >
                     Từ Chối
                   </button>
                   <button
+                    type="button"
                     onClick={() => acceptTrade(activeTrade.id)}
-                    className="px-5 py-2.5 rounded-xl text-xs font-serif font-bold bg-emerald-600 hover:bg-emerald-500 text-zinc-100 transition-colors cursor-pointer shadow-lg shadow-emerald-950/20 border border-emerald-500/25"
+                    className="min-h-11 px-5 py-2.5 rounded-xl text-xs font-serif font-bold bg-emerald-600 hover:bg-emerald-500 text-zinc-100 transition-colors cursor-pointer shadow-lg shadow-emerald-950/20 border border-emerald-500/25"
                   >
                     Chấp Nhận
                   </button>
                 </>
               ) : (
                 <button
+                  type="button"
                   onClick={() => cancelTrade(activeTrade.id)}
-                  className="px-5 py-2.5 rounded-xl text-xs font-serif font-bold bg-zinc-900 hover:bg-red-950/20 text-zinc-400 hover:text-red-400 border border-zinc-800 hover:border-red-900/10 transition-colors cursor-pointer"
+                  className="min-h-11 px-5 py-2.5 rounded-xl text-xs font-serif font-bold bg-zinc-900 hover:bg-red-950/20 text-zinc-400 hover:text-red-400 border border-zinc-800 hover:border-red-900/10 transition-colors cursor-pointer"
                 >
                   Hủy Yêu Cầu
                 </button>
               )}
             </div>
+          ) : undefined
+        }
+      >
+        {activeTrade && (
+          <div className="text-center space-y-4">
+            <div className="w-12 h-12 rounded-full bg-emerald-950/50 border border-emerald-500/20 flex items-center justify-center mx-auto">
+              <Handshake className="w-6 h-6 text-emerald-400 animate-pulse" />
+            </div>
+            <p className="text-xs text-[var(--text-secondary)] font-serif leading-relaxed">
+              {player?.username === activeTrade.receiver_username ? (
+                <>
+                  Cổ sư <span className="text-emerald-400 font-bold">{activeTrade.sender_username}</span> đang phát tín hiệu Thông Thiên Cổ muốn giao dịch trực tiếp với đạo hữu.
+                </>
+              ) : (
+                <>
+                  Đang thiết lập tần số giao dịch với cổ sư <span className="text-emerald-400 font-bold">{activeTrade.receiver_username}</span> qua Thông Thiên Cổ...
+                </>
+              )}
+            </p>
           </div>
-        </div>
-      )}
+        )}
+      </GameModal>
 
       {activeTrade && activeTrade.status === "ACCEPTED" && <TradeRoomModal />}
 
       <RespawnChoiceModal />
 
       {/* Dead Player Overlay — cõi chết is derived from lifespan on the server */}
-      {player && player.lifespan <= 0 && (
-        <div className="fixed inset-0 z-[9999] overflow-y-auto overscroll-contain bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
-          <div role="alertdialog" aria-modal="true" aria-labelledby="lifespan-depleted-title" aria-describedby="lifespan-depleted-description" tabIndex={-1} className="bg-zinc-950 border border-red-900/50 rounded-2xl p-6 max-w-md max-h-[90dvh] overflow-y-auto w-full text-center space-y-4 shadow-2xl shadow-red-950/50">
+      <GameModal
+        open={Boolean(player && player.lifespan <= 0)}
+        onClose={() => {}}
+        title="Thọ Nguyên Đã Cạn!"
+        size="md"
+        variant="danger"
+        presentation="dialog"
+        layer="critical"
+        showCloseButton={false}
+        closeOnOverlayClick={false}
+        closeOnEscape={false}
+      >
+        {player && (
+          <div className="text-center space-y-4">
             <div className="w-16 h-16 bg-red-950/50 border border-red-800/40 rounded-full flex items-center justify-center mx-auto text-red-500 text-3xl font-extrabold animate-pulse">
               ☠️
             </div>
-            <h2 id="lifespan-depleted-title" className="text-xl font-serif font-extrabold text-red-500 tracking-wide">
-              Thọ Nguyên Đã Cạn!
-            </h2>
-            <p id="lifespan-depleted-description" className="text-xs text-zinc-400 font-serif leading-relaxed">
+            <p className="text-xs text-zinc-400 font-serif leading-relaxed">
               Tuổi thọ của cổ sư <span className="text-red-400 font-bold">{player.username}</span> đã giảm về 0. Thể xác và thần hồn của đạo hữu đã rơi vào cõi chết.
             </p>
-            <div className="p-3 bg-red-950/20 border border-red-900/20 rounded-xl text-[11px] text-red-300 font-mono">
+            <div className="p-3 bg-red-950/20 border border-red-900/20 rounded-xl text-xs text-red-300 font-mono">
               Mọi hoạt động tu luyện, giao tranh và đi săn đã bị phong ấn. Hãy tìm kiếm sự hỗ trợ hoặc phương pháp tái sinh để hồi sinh bản thể!
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </GameModal>
 
       {/* Global Floating Chat Box */}
       {player && !isExploreView && player.rank !== 0 && !player.needs_onboarding && <GlobalChatOverlay />}

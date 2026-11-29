@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import { estimateManaFromSnapshot, estimateHPFromSnapshot, ImmortalAperture, useGameStore } from "@/store/useGameStore";
 import {
   User,
@@ -17,7 +17,6 @@ import {
   Sword,
   History,
   MessageSquare,
-  X,
   Shield,
   Gift,
   Award,
@@ -30,20 +29,16 @@ import {
   ChevronRight,
   MapPin,
   LayoutGrid,
-  Pin,
-  Search,
   SlidersHorizontal,
 } from "lucide-react";
 import { LogConsole } from "./LogConsole";
 import { Num } from "./Num";
 import { formatNumber } from "@/lib/utils";
 import { SpatialRealmsModal } from "./SpatialRealmsModal";
-import { LobbySettingsPanel } from "./LobbySettingsPanel";
-import { LobbyGridSettingsEditor } from "./LobbyGridSettingsEditor";
-import { CORE_LOBBY_FEATURE_IDS, getFeatureLockInfo, LOBBY_ENTRY_LABELS, LOBBY_FEATURE_IDS, LOBBY_MENU_GROUPS } from "@/lib/lobby-menu";
+import { LobbyNavigationModals } from "./LobbyNavigationModals";
+import { getFeatureLockInfo, LOBBY_ENTRY_LABELS, LOBBY_FEATURE_IDS, LOBBY_MENU_GROUPS } from "@/lib/lobby-menu";
 import { QuestDef, STORY_CHAPTER_NAMES, formatRewards } from "@/data/quests";
 import { updateUiPreferences, useUiPreferences } from "@/lib/ui-preferences";
-import { useAccessibleDialog } from "@/hooks/useAccessibleDialog";
 import Link from "next/link";
 
 interface HubItem {
@@ -114,56 +109,7 @@ export const LobbyView: React.FC = () => {
   const [roadmapOpen, setRoadmapOpen] = useState(false);
   const [selectedChapter, setSelectedChapter] = useState(1);
   const [lockedModalItem, setLockedModalItem] = useState<HubItem | null>(null);
-  const combatSettingsDialogRef = useRef<HTMLElement>(null);
   const { lobbyGridItems, lobbyGridLimit } = useUiPreferences();
-  const { dialogRef: groupDialogRef, onKeyDown: groupDialogKeyDown } = useAccessibleDialog<HTMLElement>(
-    () => setActiveGroupId(null),
-    Boolean(activeGroupId),
-    activeGroupId ?? undefined
-  );
-  const { dialogRef: allFeaturesDialogRef, onKeyDown: allFeaturesDialogKeyDown } = useAccessibleDialog<HTMLElement>(
-    () => setAllFeaturesOpen(false),
-    allFeaturesOpen
-  );
-  const { dialogRef: gridSettingsDialogRef, onKeyDown: gridSettingsDialogKeyDown } = useAccessibleDialog<HTMLElement>(
-    () => setGridSettingsOpen(false),
-    gridSettingsOpen
-  );
-
-  useEffect(() => {
-    if (!combatSettingsOpen) return;
-    const dialog = combatSettingsDialogRef.current;
-    if (!dialog) return;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const getControls = () => dialog.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-    );
-    (getControls()[0] || dialog).focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setCombatSettingsOpen(false);
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const controls = getControls();
-      if (!controls.length) {
-        event.preventDefault();
-        dialog.focus();
-      } else if (event.shiftKey && document.activeElement === controls[0]) {
-        event.preventDefault();
-        controls[controls.length - 1].focus();
-      } else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) {
-        event.preventDefault();
-        controls[0].focus();
-      }
-    };
-    dialog.addEventListener("keydown", onKeyDown);
-    return () => {
-      dialog.removeEventListener("keydown", onKeyDown);
-      if (previousFocus?.isConnected) previousFocus.focus();
-    };
-  }, [combatSettingsOpen]);
 
   useEffect(() => {
     if (player && player.rank >= 6 && !aperture) {
@@ -963,424 +909,34 @@ export const LobbyView: React.FC = () => {
           Cài đặt
         </button>
       </div>
-      {combatSettingsOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-6">
-          <section
-            ref={combatSettingsDialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="lobby-settings-title"
-            tabIndex={-1}
-            className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden overscroll-contain rounded-2xl border border-amber-900/60 bg-zinc-950 shadow-2xl"
-          >
-            <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3 sm:px-5">
-              <div>
-                <h2 id="lobby-settings-title" className="font-serif text-base font-bold text-amber-100">Cài Đặt</h2>
-                <p className="text-[10px] text-zinc-500">Menu lobby, giao diện và chiến thuật turn-based</p>
-              </div>
-              <button
-                type="button"
-                aria-label="Đóng cài đặt Lobby"
-                onClick={() => setCombatSettingsOpen(false)}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-zinc-800 p-2 text-zinc-400 hover:bg-zinc-900 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </header>
-            <div className="overflow-y-auto p-3 sm:p-5">
-                <LobbySettingsPanel />
-            </div>
-          </section>
-        </div>
-      )}
-      {activeGroup && (
-        <div
-          className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-6"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setActiveGroupId(null);
-          }}
-        >
-          <section
-            ref={groupDialogRef}
-            onKeyDown={groupDialogKeyDown}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="lobby-group-modal-title"
-            tabIndex={-1}
-            className="flex max-h-[86dvh] w-full max-w-xl flex-col overflow-hidden overscroll-contain rounded-t-2xl border border-amber-900/60 bg-zinc-950 shadow-2xl sm:rounded-2xl"
-          >
-            <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3 sm:px-5">
-              <div>
-                <h2 id="lobby-group-modal-title" className="font-serif text-base font-bold text-amber-100">
-                  {activeGroup.label}
-                </h2>
-                <p className="text-[11px] text-zinc-500">{activeGroup.desc}</p>
-              </div>
-              <button
-                type="button"
-                aria-label="Đóng nhóm menu"
-                onClick={() => setActiveGroupId(null)}
-                className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-zinc-800 p-2 text-zinc-400 hover:bg-zinc-900 hover:text-white cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </header>
-            <div className="grid grid-cols-1 gap-2.5 overflow-y-auto p-4 sm:grid-cols-2 sm:p-5">
-              {activeGroup.children.map((childId) => {
-                const child = entryById.get(childId);
-                if (!child) return null;
-                const ChildIcon = child.icon;
-                const isPinned = lobbyGridItems.includes(child.id);
-                return (
-                  <div
-                    key={child.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-900/70 p-2.5"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleItemClick(child)}
-                      className={`flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer ${
-                        child.locked ? "opacity-55 hover:opacity-80" : "hover:text-amber-200"
-                      }`}
-                    >
-                      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-zinc-700/70 bg-zinc-950">
-                        {child.locked ? <Lock className="h-4 w-4 text-zinc-500" /> : <ChildIcon className="h-4 w-4 text-amber-300" />}
-                      </div>
-                      <div className="min-w-0">
-                        <span className="block truncate font-serif text-xs font-semibold text-zinc-100">
-                          {child.label}
-                        </span>
-                        {child.locked && child.lockLabel && (
-                          <span className="block truncate text-[10px] text-zinc-500">{child.lockLabel}</span>
-                        )}
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => togglePinFeature(child.id)}
-                      className={`inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition cursor-pointer ${
-                        isPinned
-                          ? "border-amber-400/60 bg-amber-950/50 text-amber-200"
-                          : "border-zinc-700 bg-zinc-950 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"
-                      }`}
-                    >
-                      <Pin className="h-3 w-3" />
-                      <span>{isPinned ? "Đã ghim" : "Ghim"}</span>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        </div>
-      )}
-
-      {allFeaturesOpen && (
-        <div
-          className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-6"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setAllFeaturesOpen(false);
-          }}
-        >
-          <section
-            ref={allFeaturesDialogRef}
-            onKeyDown={allFeaturesDialogKeyDown}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="lobby-all-features-title"
-            tabIndex={-1}
-            className="flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden overscroll-contain rounded-t-2xl border border-amber-900/60 bg-zinc-950 shadow-2xl sm:rounded-2xl"
-          >
-            <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3 sm:px-5">
-              <div>
-                <h2 id="lobby-all-features-title" className="font-serif text-base font-bold text-amber-100">
-                  Tất Cả Chức Năng ({LOBBY_FEATURE_IDS.length})
-                </h2>
-                <p className="text-[11px] text-zinc-500">Truy cập nhanh mọi tính năng dù đã ẩn khỏi Lưới Lobby</p>
-              </div>
-              <button
-                type="button"
-                aria-label="Đóng danh sách chức năng"
-                onClick={() => setAllFeaturesOpen(false)}
-                className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-zinc-800 p-2 text-zinc-400 hover:bg-zinc-900 hover:text-white cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </header>
-            <div className="border-b border-zinc-800 px-4 py-2.5 sm:px-5">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-                <input
-                  type="text"
-                  value={allFeaturesQuery}
-                  onChange={(event) => setAllFeaturesQuery(event.target.value)}
-                  placeholder="Tìm nhanh tính năng..."
-                  className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-2 pl-9 pr-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500/60 focus:outline-none"
-                />
-              </div>
-            </div>
-            <div className="space-y-4 overflow-y-auto p-4 sm:p-5">
-              {[
-                { title: "Cốt Lõi", ids: CORE_LOBBY_FEATURE_IDS as readonly string[] },
-                ...LOBBY_MENU_GROUPS.map((group) => ({ title: group.label, ids: group.children })),
-              ].map((section) => {
-                const q = allFeaturesQuery.trim().toLowerCase();
-                const matched = section.ids
-                  .map((id) => entryById.get(id))
-                  .filter((item): item is HubItem => Boolean(item && (!q || item.label.toLowerCase().includes(q))));
-                if (matched.length === 0) return null;
-                return (
-                  <div key={section.title}>
-                    <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-amber-300/80">
-                      {section.title}
-                    </h3>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                      {matched.map((item) => {
-                        const ItemIcon = item.icon;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            disabled={item.locked}
-                            onClick={() => handleItemClick(item)}
-                            className={`flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/70 px-2.5 py-2 text-left text-xs font-semibold transition ${
-                              item.locked
-                                ? "cursor-not-allowed opacity-50 text-zinc-500"
-                                : "cursor-pointer text-zinc-200 hover:border-amber-500/50 hover:bg-zinc-900"
-                            }`}
-                          >
-                            <ItemIcon className="h-4 w-4 shrink-0 text-amber-300" />
-                            <span className="truncate">{item.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        </div>
-      )}
-
-      {gridSettingsOpen && (
-        <div
-          className="fixed inset-0 z-[100] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-6"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setGridSettingsOpen(false);
-          }}
-        >
-          <section
-            ref={gridSettingsDialogRef}
-            onKeyDown={gridSettingsDialogKeyDown}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="lobby-grid-settings-title"
-            tabIndex={-1}
-            className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden overscroll-contain rounded-t-2xl border border-amber-900/60 bg-zinc-950 shadow-2xl sm:rounded-2xl"
-          >
-            <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3 sm:px-5">
-              <div>
-                <h2 id="lobby-grid-settings-title" className="font-serif text-base font-bold text-amber-100">
-                  Cài Đặt Lưới Lobby
-                </h2>
-                <p className="text-[11px] text-zinc-500">Chỉnh số lượng, thứ tự và ghim tính năng ra Lobby</p>
-              </div>
-              <button
-                type="button"
-                aria-label="Đóng cài đặt lưới Lobby"
-                onClick={() => setGridSettingsOpen(false)}
-                className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-zinc-800 p-2 text-zinc-400 hover:bg-zinc-900 hover:text-white cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </header>
-            <div className="overflow-y-auto p-4 sm:p-5">
-              <LobbyGridSettingsEditor />
-            </div>
-          </section>
-        </div>
-      )}
-
-      {roadmapOpen && (
-        <div
-          className="fixed inset-0 z-[105] flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-6"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setRoadmapOpen(false);
-          }}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="roadmap-modal-title"
-            className="flex max-h-[88dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-2xl border border-amber-900/60 bg-zinc-950 shadow-2xl sm:rounded-2xl"
-          >
-            <header className="flex items-center justify-between border-b border-zinc-800 px-4 py-3 sm:px-5">
-              <div>
-                <h2 id="roadmap-modal-title" className="font-serif text-base font-bold text-amber-100">
-                  Lộ Trình Tu Hành (Nhất Chuyển → Cửu Chuyển Cổ Tôn)
-                </h2>
-                <p className="text-[11px] text-zinc-400">
-                  Tiến độ: {completedQuestCount}/{typedQuests.length} bước
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Đóng lộ trình"
-                onClick={() => setRoadmapOpen(false)}
-                className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-zinc-800 p-2 text-zinc-400 hover:bg-zinc-900 hover:text-white cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </header>
-            <div className="grid grid-cols-1 gap-3 overflow-y-auto p-4 sm:grid-cols-[240px_1fr] sm:gap-4 sm:p-5">
-              <div className="flex gap-2 overflow-x-auto pb-1 sm:block sm:space-y-2 sm:overflow-visible sm:pb-0">
-                {[1, 2, 3, 4, 5, 6, 7].map((ch) => {
-                  const chQuests = typedQuests.filter((q) => (q.chapter || 1) === ch);
-                  const chDone = chQuests.length > 0 && chQuests.every((q) => q.status === "COMPLETED");
-                  const isCurrentCh = currentQuest?.chapter === ch;
-                  return (
-                    <button
-                      key={ch}
-                      type="button"
-                      onClick={() => setSelectedChapter(ch)}
-                      className={`min-w-[175px] shrink-0 rounded-xl border px-3 py-2 text-left transition cursor-pointer sm:w-full sm:min-w-0 sm:py-2.5 ${
-                        selectedChapter === ch
-                          ? "border-amber-500/70 bg-amber-950/35 text-amber-100"
-                          : "border-zinc-800 bg-zinc-900/60 text-zinc-300 hover:border-zinc-700"
-                      }`}
-                    >
-                      <div className="text-xs font-serif font-bold truncate sm:whitespace-normal">{STORY_CHAPTER_NAMES[ch]}</div>
-                      <div className="mt-0.5 text-[10px] font-mono text-zinc-400">
-                        {chDone ? "✓ Đã hoàn thành" : isCurrentCh ? "★ Đang thực hiện" : `${chQuests.filter((q) => q.status === "COMPLETED").length}/${chQuests.length} bước`}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="space-y-2.5">
-                {typedQuests
-                  .filter((q) => (q.chapter || 1) === selectedChapter)
-                  .map((q) => {
-                    const isDone = q.status === "COMPLETED";
-                    const isCurrent = currentQuest?.id === q.id;
-                    return (
-                      <div
-                        key={q.id}
-                        className={`rounded-xl border p-3 ${
-                          isDone
-                            ? "border-emerald-900/50 bg-emerald-950/15 opacity-75"
-                            : isCurrent
-                            ? "border-amber-500/60 bg-amber-950/20"
-                            : "border-zinc-800 bg-zinc-900/50"
-                        }`}
-                      >
-                        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
-                          <span className={`font-serif text-sm font-bold ${isDone ? "text-emerald-400 line-through" : "text-zinc-100"}`}>
-                            {isDone ? "✓ " : isCurrent ? "★ " : ""}{q.title}
-                          </span>
-                          <span className="text-[10px] font-mono text-amber-300/80 sm:text-zinc-400">{q.req_desc}</span>
-                        </div>
-                        <p className="mt-1 text-xs leading-relaxed text-zinc-300">{q.guide_tip || q.desc}</p>
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[10px] font-mono text-emerald-400">
-                            {q.rewards?.length ? `Thưởng: ${formatRewards(q.rewards)}` : ""}
-                          </span>
-                          {!isDone && q.can_claim && (
-                            <button
-                              type="button"
-                              disabled={actionLoading}
-                              onClick={() => void completeQuest(q.id)}
-                              className="rounded-lg bg-amber-500 px-3 py-1 text-[11px] font-bold text-zinc-950 hover:bg-amber-400 cursor-pointer"
-                            >
-                              Nhận thưởng
-                            </button>
-                          )}
-                          {!isDone && !q.can_claim && isCurrent && q.target_route && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRoadmapOpen(false);
-                                const targetItem = entryById.get(q.target_route!);
-                                if (targetItem) handleItemClick(targetItem);
-                                else setView(q.target_route!);
-                              }}
-                              className="rounded-lg border border-amber-500/50 bg-amber-950/40 px-3 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-900/40 cursor-pointer"
-                            >
-                              Đi tới →
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            </div>
-          </section>
-        </div>
-      )}
-
-      {lockedModalItem && (
-        <div
-          className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setLockedModalItem(null);
-          }}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="locked-feature-title"
-            className="w-full max-w-md rounded-2xl border border-amber-900/60 bg-zinc-950 p-5 shadow-2xl"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h2 id="locked-feature-title" className="flex items-center gap-2 font-serif text-base font-bold text-amber-200">
-                <Lock className="h-4 w-4 text-amber-400" />
-                <span>{lockedModalItem.label} (Chưa mở khóa)</span>
-              </h2>
-              <button
-                type="button"
-                aria-label="Đóng"
-                onClick={() => setLockedModalItem(null)}
-                className="rounded-lg border border-zinc-800 p-1.5 text-zinc-400 hover:text-white cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <p className="mt-3 text-xs leading-relaxed text-zinc-300">
-              {lockedModalItem.lockDesc || lockedModalItem.desc || "Tính năng này sẽ mở khóa khi bạn tiến xa hơn trên Lộ Trình Tu Hành."}
-            </p>
-            <div className="mt-3 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-xs text-amber-300 font-mono">
-              Điều kiện mở: {lockedModalItem.lockLabel || "Hoàn thành Lộ Trình Tu Hành tương ứng"}
-            </div>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setLockedModalItem(null)}
-                className="rounded-xl border border-zinc-700 px-3.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-900 cursor-pointer"
-              >
-                Đóng
-              </button>
-              {currentQuest?.target_route && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const route = currentQuest.target_route!;
-                    setLockedModalItem(null);
-                    setActiveGroupId(null);
-                    const targetItem = entryById.get(route);
-                    if (targetItem && !targetItem.locked) handleItemClick(targetItem);
-                    else setView(route);
-                  }}
-                  className="rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 px-3.5 py-1.5 text-xs font-bold text-zinc-950 hover:from-amber-400 hover:to-yellow-400 cursor-pointer"
-                >
-                  Đi tới bước hiện tại →
-                </button>
-              )}
-            </div>
-          </section>
-        </div>
-      )}
+      <LobbyNavigationModals
+        combatSettingsOpen={combatSettingsOpen}
+        onCloseCombatSettings={() => setCombatSettingsOpen(false)}
+        activeGroup={activeGroup}
+        onCloseGroup={() => setActiveGroupId(null)}
+        allFeaturesOpen={allFeaturesOpen}
+        onCloseAllFeatures={() => setAllFeaturesOpen(false)}
+        allFeaturesQuery={allFeaturesQuery}
+        onChangeAllFeaturesQuery={setAllFeaturesQuery}
+        gridSettingsOpen={gridSettingsOpen}
+        onCloseGridSettings={() => setGridSettingsOpen(false)}
+        roadmapOpen={roadmapOpen}
+        onCloseRoadmap={() => setRoadmapOpen(false)}
+        selectedChapter={selectedChapter}
+        onSelectChapter={setSelectedChapter}
+        lockedModalItem={lockedModalItem}
+        onCloseLockedModal={() => setLockedModalItem(null)}
+        entryById={entryById}
+        lobbyGridItems={lobbyGridItems}
+        onTogglePinFeature={togglePinFeature}
+        onItemClick={(item) => handleItemClick(item as HubItem)}
+        typedQuests={typedQuests}
+        completedQuestCount={completedQuestCount}
+        currentQuest={currentQuest}
+        actionLoading={actionLoading}
+        onCompleteQuest={completeQuest}
+        onNavigateView={setView}
+      />
 
       <SpatialRealmsModal />
     </div>

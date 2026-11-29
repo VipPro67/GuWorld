@@ -48,9 +48,9 @@ const variantTabClasses: Record<GameTabsVariant, { base: string; active: string;
 };
 
 const sizeClasses = {
-  sm: "px-3 py-1.5 text-[10px] gap-1",
-  md: "px-4 py-2 text-xs gap-1.5",
-  lg: "px-5 py-2.5 text-sm gap-2",
+  sm: "min-h-11 sm:min-h-8 px-3 py-2 sm:py-1.5 text-xs sm:text-[11px] gap-1.5",
+  md: "min-h-11 sm:min-h-9 px-3.5 sm:px-4 py-2 text-xs gap-1.5",
+  lg: "min-h-11 px-4 sm:px-5 py-2.5 text-sm gap-2",
 };
 
 export const GameTabs = React.forwardRef<HTMLDivElement, GameTabsProps>(

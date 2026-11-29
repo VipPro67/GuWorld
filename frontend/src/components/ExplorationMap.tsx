@@ -18,6 +18,7 @@ import type { TeleportArray } from "@/store/slices/teleportSlice";
 import { useUIStore } from "@/store/useUIStore";
 import { MonsterSprite } from "@/components/MonsterSprite";
 import { EnvDaoPanel } from "@/components/EnvDaoPanel";
+import { computeMapGridLayout } from "@/lib/map-grid-layout";
 
 interface ExplorationMapProps {
   player: Player;
@@ -155,7 +156,22 @@ export const ExplorationMap: React.FC<ExplorationMapProps> = ({ player }) => {
   const [showManageModal, setShowManageModal] = useState(false);
   const [selectedManageArray, setSelectedManageArray] = useState<TeleportArray | null>(null);
   const lastMoveTimeRef = useRef(0);
+  const mapViewportRef = useRef<HTMLDivElement>(null);
+  const [mapContainerWidth, setMapContainerWidth] = useState(0);
   const setView = useUIStore((state) => state.setView);
+
+  useEffect(() => {
+    const el = mapViewportRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const nextWidth = Math.round(entries[0]?.contentRect.width || 0);
+      if (nextWidth > 0) {
+        setMapContainerWidth((prev) => (prev === nextWidth ? prev : nextWidth));
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const gridData = gridSnapshot?.region_id === player.current_region
     && gridSnapshot.x === player.x
     && gridSnapshot.y === player.y
@@ -606,12 +622,18 @@ export const ExplorationMap: React.FC<ExplorationMapProps> = ({ player }) => {
 
   const isApertureMap = player.current_region === "aperture_interior";
   const maxAllowedRadius = Math.max(2, gridData?.max_vision_radius || 2);
-  const radius = Math.min(maxAllowedRadius, Math.max(2, preferredRadius));
-  const diameter = radius * 2 + 1;
-  const maxContainerWidth = radius <= 2 ? "max-w-[560px]" : radius === 3 ? "max-w-[660px]" : "max-w-[760px]";
-  const markerIconSizeClass = diameter <= 5 ? "h-4 w-4" : diameter <= 7 ? "h-3.5 w-3.5" : "h-3 w-3";
-  const markerBadgePaddingClass = diameter <= 5 ? "p-1" : "p-0.5";
-  const cellLabelSizeClass = diameter <= 5 ? "text-[9px]" : diameter <= 7 ? "text-[8px]" : diameter <= 9 ? "text-[7px]" : "text-[6px]";
+  const {
+    radius,
+    diameter,
+    maxContainerWidth,
+    markerIconSizeClass,
+    markerBadgePaddingClass,
+    cellLabelSizeClass,
+  } = computeMapGridLayout({
+    maxAllowedRadius,
+    preferredRadius,
+    containerWidth: mapContainerWidth,
+  });
 
   const cellMap = useMemo(() => {
     const map = new Map<string, GridCell>();
@@ -1011,7 +1033,7 @@ export const ExplorationMap: React.FC<ExplorationMapProps> = ({ player }) => {
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-violet-100"><DoorOpen className="h-4 w-4 text-violet-300" />Cổng Tiên Khiếu</span>
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-lime-100"><Mountain className="h-4 w-4 text-lime-300" />Điểm tài nguyên</span>
       </section>
-      <div className="relative border border-zinc-900 rounded-3xl p-2 sm:p-3 shadow-2xl overflow-hidden flex flex-col items-center justify-center" style={mapBackgroundStyle}>
+      <div ref={mapViewportRef} className="relative border border-zinc-900 rounded-3xl p-2 sm:p-3 shadow-2xl overflow-hidden flex flex-col items-center justify-center" style={mapBackgroundStyle}>
         {/* Atmospheric Overlays for Vertical Layers */}
         {currentLayer === "dia_uyen" && (
           <div className="pointer-events-none absolute inset-0 z-10 rounded-3xl overflow-hidden">

@@ -21,6 +21,9 @@ export type GameModalSize =
   | "7xl"
   | "full";
 
+export type GameModalPresentation = "dialog" | "sheet" | "fullscreen-mobile";
+export type GameModalLayer = "base" | "elevated" | "critical";
+
 export interface GameModalProps {
   open: boolean;
   onClose: () => void;
@@ -28,6 +31,8 @@ export interface GameModalProps {
   description?: string;
   size?: GameModalSize;
   variant?: "default" | "danger" | "success" | "warning";
+  presentation?: GameModalPresentation;
+  layer?: GameModalLayer;
   children: React.ReactNode;
   footer?: React.ReactNode;
   closeOnOverlayClick?: boolean;
@@ -35,8 +40,54 @@ export interface GameModalProps {
   showCloseButton?: boolean;
   artwork?: string;
   className?: string;
+  bodyClassName?: string;
+  headerClassName?: string;
+  headerExtra?: React.ReactNode;
   portalContainer?: HTMLElement | null;
 }
+
+const focusableSelector = [
+  "button:not(:disabled)",
+  "a[href]",
+  "input:not(:disabled):not([type=hidden])",
+  "select:not(:disabled)",
+  "textarea:not(:disabled)",
+  "[contenteditable=true]",
+  "summary",
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
+
+function getVisibleFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(focusableSelector)).filter((element) => {
+    const style = window.getComputedStyle(element);
+    return (
+      element.getClientRects().length > 0 &&
+      style.visibility !== "hidden" &&
+      !element.closest('[hidden], [inert], [aria-hidden="true"]')
+    );
+  });
+}
+
+const layerClasses: Record<GameModalLayer, string> = {
+  base: "z-50",
+  elevated: "z-[110]",
+  critical: "z-[200]",
+};
+
+const presentationContainerClasses: Record<GameModalPresentation, string> = {
+  dialog:
+    "items-center justify-center px-3 sm:px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-[calc(env(safe-area-inset-bottom)+0.75rem)]",
+  sheet:
+    "items-end sm:items-center justify-center px-0 sm:px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-0 sm:pb-[calc(env(safe-area-inset-bottom)+1rem)]",
+  "fullscreen-mobile":
+    "items-stretch sm:items-center justify-center p-0 sm:p-4",
+};
+
+const presentationPanelClasses: Record<GameModalPresentation, string> = {
+  dialog: "rounded-2xl sm:rounded-3xl max-h-[90dvh]",
+  sheet: "rounded-t-2xl rounded-b-none sm:rounded-3xl max-h-[92dvh] sm:max-h-[90dvh]",
+  "fullscreen-mobile": "h-full sm:h-auto sm:max-h-[90dvh] rounded-none sm:rounded-3xl",
+};
 
 const sizeClasses: Record<GameModalSize, string> = {
   sm: "max-w-sm",
@@ -68,6 +119,8 @@ export const GameModal = forwardRef<HTMLDivElement, GameModalProps>(
       description,
       size = "md",
       variant = "default",
+      presentation = "dialog",
+      layer = "base",
       children,
       footer,
       closeOnOverlayClick = true,
@@ -75,6 +128,9 @@ export const GameModal = forwardRef<HTMLDivElement, GameModalProps>(
       showCloseButton = true,
       artwork,
       className = "",
+      bodyClassName = "",
+      headerClassName = "",
+      headerExtra,
       portalContainer,
       ...props
     },
@@ -92,9 +148,7 @@ export const GameModal = forwardRef<HTMLDivElement, GameModalProps>(
       activeGameModalCount += 1;
       document.body.style.overflow = "hidden";
       const frame = requestAnimationFrame(() => {
-        const firstControl = modalRef.current?.querySelector<HTMLElement>(
-          'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        );
+        const firstControl = modalRef.current ? getVisibleFocusableElements(modalRef.current)[0] : undefined;
         (firstControl || modalRef.current)?.focus();
       });
       return () => {
@@ -112,10 +166,8 @@ export const GameModal = forwardRef<HTMLDivElement, GameModalProps>(
         return;
       }
       if (event.key !== "Tab") return;
-      const controls = modalRef.current?.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      );
-      if (!controls?.length) {
+      const controls = modalRef.current ? getVisibleFocusableElements(modalRef.current) : [];
+      if (!controls.length) {
         event.preventDefault();
         modalRef.current?.focus();
         return;
@@ -133,9 +185,15 @@ export const GameModal = forwardRef<HTMLDivElement, GameModalProps>(
 
     if (!open) return null;
 
+    const hasHeader = Boolean(title || description || headerExtra || showCloseButton);
+
     const modalContent = (
       <div
-        className="mmo-paper-theme fixed inset-0 z-50 h-[100dvh] flex items-center justify-center px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-[calc(env(safe-area-inset-bottom)+1rem)]"
+        className={[
+          "mmo-paper-theme fixed inset-0 h-[100dvh] flex",
+          layerClasses[layer],
+          presentationContainerClasses[presentation],
+        ].join(" ")}
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
@@ -153,23 +211,23 @@ export const GameModal = forwardRef<HTMLDivElement, GameModalProps>(
           className={[
             "relative w-full animate-in fade-in zoom-in-95 duration-200",
             "mmo-game-modal bg-surface",
-            "rounded-3xl",
             "shadow-2xl",
-            "max-h-[90dvh] flex flex-col overflow-hidden",
+            "flex flex-col overflow-hidden",
+            presentationPanelClasses[presentation],
             sizeClasses[size],
             variantClasses[variant],
             className,
           ].join(" ")}
           {...props}
         >
-          {(title || showCloseButton) && (
-            <div className="mmo-paper-heading relative isolate flex items-start justify-between gap-4 overflow-hidden p-5">
+          {hasHeader && (
+            <div className={["mmo-paper-heading relative isolate flex items-start justify-between gap-3 sm:gap-4 overflow-hidden p-3.5 sm:p-5 shrink-0", headerClassName].filter(Boolean).join(" ")}>
               {artwork && <img src={artwork} alt="" aria-hidden="true" loading="lazy" className="pointer-events-none absolute right-14 top-1/2 h-20 w-28 -translate-y-1/2 object-contain opacity-25" />}
               <div className="relative z-[1] min-w-0 flex-1">
                 {title && (
                   <h2
                     id={titleId}
-                    className="text-lg font-bold font-serif text-text-primary"
+                    className="text-base sm:text-lg font-bold font-serif text-text-primary leading-snug"
                   >
                     {title}
                   </h2>
@@ -179,6 +237,7 @@ export const GameModal = forwardRef<HTMLDivElement, GameModalProps>(
                     {description}
                   </GameDisclosure>
                 )}
+                {headerExtra}
               </div>
               {showCloseButton && (
                 <button
@@ -194,11 +253,22 @@ export const GameModal = forwardRef<HTMLDivElement, GameModalProps>(
               )}
             </div>
           )}
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-5">
+          <div
+            className={[
+              "flex-1 min-h-0 overflow-y-auto overscroll-contain",
+              presentation === "sheet" ? "pb-[calc(env(safe-area-inset-bottom)+0.75rem)] sm:pb-5" : "",
+              bodyClassName || "p-3 sm:p-5",
+            ].filter(Boolean).join(" ")}
+          >
             {children}
           </div>
           {footer && (
-            <div className="flex items-center justify-end gap-3 p-5 border-t border-border/50 bg-zinc-900/20">
+            <div
+              className={[
+                "flex items-center justify-end gap-2.5 sm:gap-3 p-3.5 sm:p-5 border-t border-border/50 bg-zinc-900/20 shrink-0",
+                presentation === "sheet" ? "pb-[calc(env(safe-area-inset-bottom)+0.875rem)] sm:pb-5" : "",
+              ].filter(Boolean).join(" ")}
+            >
               {footer}
             </div>
           )}

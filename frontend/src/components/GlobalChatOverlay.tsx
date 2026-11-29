@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import { uiRealtimeManager } from "@/lib/realtime/UIRealtimeManager";
 import { useGameStore } from "@/store/useGameStore";
+import { getFloatingChatWidthClass, getFloatingHudSlotClass } from "@/lib/floating-hud";
 import {
   MessageSquare,
   Send,
@@ -191,11 +192,8 @@ export const GlobalChatOverlay: React.FC<{ placement?: "default" | "mmo" }> = ({
     setChatHeight((prev) => (prev === "sm" ? "md" : prev === "md" ? "lg" : "sm"));
   };
 
-  const widthClasses = {
-    sm: "w-[320px] sm:w-[380px] md:w-[440px]",
-    md: "w-[380px] sm:w-[500px] md:w-[560px]",
-    lg: "w-[440px] sm:w-[620px] md:w-[720px] lg:w-[820px]",
-  }[chatWidth];
+  const refinePanelVisible = useGameStore((s) => Boolean(s.refineSession && s.refinePanelOpen));
+  const widthClasses = getFloatingChatWidthClass(chatWidth);
 
   const heightClasses = {
     sm: "h-[min(38dvh,320px)] sm:h-[440px] md:h-[520px]",
@@ -203,19 +201,14 @@ export const GlobalChatOverlay: React.FC<{ placement?: "default" | "mmo" }> = ({
     lg: "h-[min(58dvh,440px)] sm:h-[680px] md:h-[760px] lg:h-[860px]",
   }[chatHeight];
 
-  const chatPosition = placement === "mmo"
-    ? "bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] left-[calc(env(safe-area-inset-left)+0.5rem)] md:bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] md:left-[calc(env(safe-area-inset-left)+0.75rem)]"
-    : "bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] right-[calc(env(safe-area-inset-right)+0.75rem)] sm:bottom-[calc(env(safe-area-inset-bottom)+1.5rem)] sm:right-[calc(env(safe-area-inset-right)+1.5rem)]";
-
-  const togglePosition = placement === "mmo"
-    ? "bottom-[168px] left-[calc(env(safe-area-inset-left)+0.75rem)] md:bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] md:left-[calc(env(safe-area-inset-left)+0.75rem)]"
-    : chatPosition;
+  const chatSlotClass = getFloatingHudSlotClass("chat", placement);
+  const toggleSlotClass = getFloatingHudSlotClass("chat-toggle", placement, { refinePanelVisible });
 
   return (
     <>
       {/* Toggle Button */}
       {!chatOpen && (
-        <div className={`fixed ${togglePosition} z-40`}>
+        <div className={toggleSlotClass}>
           <button
             onClick={() => {
               setChatOpen(true);
@@ -240,7 +233,7 @@ export const GlobalChatOverlay: React.FC<{ placement?: "default" | "mmo" }> = ({
 
       {/* Chat Overlay Panel */}
       {chatOpen && (
-        <div className={`${placement === "mmo" ? "mmo-panel-theme" : ""} fixed ${chatPosition} ${widthClasses} ${heightClasses} z-40 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-3rem)] overflow-hidden flex flex-col bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-3xl p-2 sm:p-4 gap-3 sm:gap-4 shadow-2xl animate-in fade-in slide-in-from-bottom-5 duration-200`}>
+        <div className={`${placement === "mmo" ? "mmo-panel-theme" : ""} ${chatSlotClass} ${widthClasses} ${heightClasses} max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-3rem)] overflow-hidden flex flex-col bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-3xl p-2.5 sm:p-4 gap-3 sm:gap-4 shadow-2xl animate-in fade-in slide-in-from-bottom-5 duration-200`}>
           {/* Channel Tabs */}
           <div className="flex min-w-0 items-center justify-between gap-1">
             <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto whitespace-nowrap border-b border-[var(--border-default)] pb-2 scrollbar-hide">

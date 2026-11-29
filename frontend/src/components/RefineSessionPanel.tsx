@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useGameStore } from "@/store/useGameStore";
+import { getFloatingHudSlotClass } from "@/lib/floating-hud";
 import type { RefineActiveStep, RefineSession } from "@/store/slices/refineSessionSlice";
 import { GameStepProgress } from "@/components/ui/GameProgressBar";
 import { useAccessibleDialog } from "@/hooks/useAccessibleDialog";
@@ -444,14 +445,14 @@ export function RefineSessionPanel() {
   if (!panelOpen) return null;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-[90] md:bottom-4 md:right-4 md:left-auto md:w-[380px]">
-      <div className="rounded-t-2xl md:rounded-2xl border border-zinc-700 bg-zinc-950/95 backdrop-blur p-4 space-y-3 shadow-2xl">
+    <div className={getFloatingHudSlotClass("refine")}>
+      <div className="rounded-t-2xl md:rounded-2xl border border-zinc-700 bg-zinc-950/95 backdrop-blur p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] md:pb-4 space-y-3 shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <div className="text-sm font-semibold text-rose-300 tracking-wide">
             🔥 Phiên Luyện Cổ — R{session.target_rank}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {!finished && (() => {
               const endsMs = Date.parse(session.ends_at);
               if (Number.isNaN(endsMs)) return null;
@@ -462,12 +463,12 @@ export function RefineSessionPanel() {
                 </span>
               );
             })()}
-            <button onClick={closeRefinePanel} className="text-zinc-400 hover:text-zinc-200 text-lg leading-none" aria-label="Thu nhỏ">
+            <button onClick={closeRefinePanel} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 text-lg leading-none" aria-label="Thu nhỏ">
               −
             </button>
             <button
               onClick={() => { if (!submitting) void abortRefineSession(); }}
-              className="text-[11px] px-2 py-1 rounded bg-zinc-800 hover:bg-rose-900/60 text-zinc-400 hover:text-rose-300 border border-zinc-700"
+              className="min-h-10 text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-rose-900/60 text-zinc-400 hover:text-rose-300 border border-zinc-700"
             >
               Hủy
             </button>

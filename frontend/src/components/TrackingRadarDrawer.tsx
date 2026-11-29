@@ -2,6 +2,7 @@
 
 import React, { useEffect } from "react";
 import { useGameStore } from "@/store/useGameStore";
+import { getFloatingHudSlotClass } from "@/lib/floating-hud";
 import { usePolling } from "@/lib/usePolling";
 import { Crosshair, MapPin, Radar, RefreshCw, Scissors, ShieldAlert, X } from "lucide-react";
 
@@ -27,7 +28,7 @@ export const TrackingRadarDrawer: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] right-[calc(env(safe-area-inset-right)+1rem)] z-[46] flex max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem)] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-cyan-500/30 bg-neutral-950/95 shadow-2xl backdrop-blur-md">
+    <div className={`${getFloatingHudSlotClass("radar")} flex max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-2rem)] flex-col overflow-hidden rounded-xl border border-cyan-500/30 bg-neutral-950/95 shadow-2xl backdrop-blur-md`}>
       {/* Header */}
       <div className="flex items-center justify-between border-b border-cyan-500/20 bg-neutral-900 px-4 py-3">
         <div className="flex items-center gap-2">
