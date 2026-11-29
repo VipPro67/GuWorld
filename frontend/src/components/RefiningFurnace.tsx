@@ -9,6 +9,7 @@ import { reqGuQty, reqGuRank } from "@/lib/gu-dict";
 import { getItemIconUrl } from "@/lib/item-icons";
 import { useAccessibleDialog } from "@/hooks/useAccessibleDialog";
 import { RefineConceiveTab } from "@/components/RefineConceiveTab";
+import { CustomGuBuilderTab } from "@/components/CustomGuBuilderTab";
 import { formatNumber } from "@/lib/utils";
 import { Flame, Sparkles, AlertCircle, Check, X, RefreshCw, Coins, Zap, Trophy, HelpCircle, ChevronDown, Search, Brain, ShieldCheck, Clock, TrendingUp, Award } from "lucide-react";
 
@@ -55,7 +56,7 @@ export const RefiningFurnace: React.FC<RefiningFurnaceProps> = ({
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const [statusTab, setStatusTab] = useState<"all" | "complete" | "incomplete">("all");
-  const [mainTab, setMainTab] = useState<"furnace" | "conceive">("furnace");
+  const [mainTab, setMainTab] = useState<"furnace" | "conceive" | "custom-gu">("furnace");
   const [isDeducing, setIsDeducing] = useState(false);
   const [showFullDesc, setShowFullDesc] = useState(false);
 
@@ -645,16 +646,40 @@ export const RefiningFurnace: React.FC<RefiningFurnaceProps> = ({
             <Brain className="w-4 h-4 text-indigo-400" />
             <span>Khai Sáng Bí Phương</span>
           </button>
+
+          <button
+            onClick={() => setMainTab("custom-gu")}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-serif transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] flex items-center gap-2 cursor-pointer ${
+              mainTab === "custom-gu"
+                ? "bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold shadow-sm shadow-rose-500/20"
+                : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40 border border-transparent"
+            }`}
+          >
+            <Sparkles className="w-4 h-4 text-rose-400" />
+            <span>Sáng Tạo Cổ</span>
+          </button>
         </div>
 
         <div className="hidden sm:flex items-center gap-2 text-xs text-zinc-500 font-serif">
-          <span>Trí Đạo & Luyện Đạo Tương Hỗ</span>
+          <span>Trí Đạo &amp; Luyện Đạo Tương Hỗ</span>
         </div>
       </div>
 
       {mainTab === "conceive" ? (
         <div className="lg:col-span-12">
           <RefineConceiveTab
+            player={player}
+            guDictionary={guDictionary}
+            itemDictionary={itemDictionary}
+            onSelectRecipeForRefine={(recipeId) => {
+              setSelectedRecipeId(recipeId);
+              setMainTab("furnace");
+            }}
+          />
+        </div>
+      ) : mainTab === "custom-gu" ? (
+        <div className="lg:col-span-12">
+          <CustomGuBuilderTab
             player={player}
             guDictionary={guDictionary}
             itemDictionary={itemDictionary}

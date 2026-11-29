@@ -318,8 +318,8 @@ func TestFormationMasteryEffects(t *testing.T) {
 	masterPlayer.PrimevalStones = 5000
 
 	rateMaster, costNTMaster, _, discMaster, _, lvlMaster, lvlNameVN := calculateBuildStats(masterPlayer, tplTier1)
-	if lvlMaster != 1 || lvlNameVN != "Đại Sư" {
-		t.Fatalf("expected Master (1), got %d (%s)", lvlMaster, lvlNameVN)
+	if lvlMaster != 2 || lvlNameVN != "Đại Sư" {
+		t.Fatalf("expected Master (2), got %d (%s)", lvlMaster, lvlNameVN)
 	}
 	// Expected rate = 70 + 15 (Master) + 3 (Rank 3 vs 2) + 1 (500 Dao Marks / 500) = 89.0%
 	if rateMaster != 89.0 {
@@ -340,8 +340,8 @@ func TestFormationMasteryEffects(t *testing.T) {
 	grandmasterPlayer.ImmortalStones = 100
 
 	rateGM, costNTGM, costTTGM, discGM, gainGM, lvlGM, _ := calculateBuildStats(grandmasterPlayer, tplTier3)
-	if lvlGM != 2 {
-		t.Fatalf("expected Grandmaster level 2, got %d", lvlGM)
+	if lvlGM != 4 {
+		t.Fatalf("expected Grandmaster level 4, got %d", lvlGM)
 	}
 	// Expected Tier 3 rate = 45 (base) + 30 (Grandmaster) + 0 (Rank 6 vs 6) = 75.0%
 	if rateGM != 75.0 {

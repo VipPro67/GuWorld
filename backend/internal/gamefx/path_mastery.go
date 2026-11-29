@@ -6,7 +6,7 @@ import (
 
 // CalculatePathMasteryGain calculates the Chân Ý (path mastery) points earned
 // when refining or using Gu skills / killer moves of a given rank, scaled down by
-// the player's current attainment level (level 0-4) in that path. High attainment
+// the player's current attainment level (level 0-8) in that path. High attainment
 // levels receive reduced efficiency when using lower rank Gu, and 0 points when
 // exceeding the rank's cap limit.
 func CalculatePathMasteryGain(guRank int, pathLevel int, baseGain int) int {
@@ -16,16 +16,16 @@ func CalculatePathMasteryGain(guRank int, pathLevel int, baseGain int) int {
 	if guRank < 1 {
 		guRank = 1
 	}
-	// Rank 1: only gives gain up to the Master milestone.
-	if guRank == 1 && pathLevel >= 2 {
+	// Rank 1: only gives gain up to the Grandmaster milestone (stops at level 4 / Tông Sư).
+	if guRank == 1 && pathLevel >= 4 {
 		return 0
 	}
-	// Rank 2-4 cannot cross the level 3 -> 4 milestone.
-	if guRank <= 4 && pathLevel >= 3 {
+	// Rank 2-4 cannot cross the level 6 -> 7 milestone (Đại Tông Sư).
+	if guRank <= 4 && pathLevel >= 6 {
 		return 0
 	}
-	// Rank 5 cannot advance beyond level 4; Rank 6+ is required above level 4.
-	if guRank == 5 && pathLevel >= 4 {
+	// Rank 5 cannot advance beyond level 8; Rank 6+ is required at level 8+.
+	if guRank == 5 && pathLevel >= 8 {
 		return 0
 	}
 
@@ -43,18 +43,23 @@ func CalculatePathMasteryGain(guRank int, pathLevel int, baseGain int) int {
 
 // Path mastery (Cảnh Giới Lưu Phái) is stored like Dao Marks: a JSONB map of
 // path -> accumulated points (players.path_masteries). The attained realm
-// (level 0-4) is derived purely from point milestones:
+// (level 0-8) is derived purely from point milestones:
 //
-//	Level 0: Ordinary        (Phàm Thai)            points <  10.000
-//	Level 1: Master          (Đại Sư)               points >= 10.000
-//	Level 2: Grandmaster     (Tông Sư)              points >= 100.000
-//	Level 3: Great Grandmaster (Đại Tông Sư)        points >= 1.000.000
-//	Level 4: Supreme Grandmaster (Vô Thượng)        points >= 10.000.000
+//	Level 0: Ordinary                (Phàm nhân (Phổ thông))   points <  5.000
+//	Level 1: Quasi-Master            (Chuẩn Đại Sư)            points >= 5.000
+//	Level 2: Master                  (Đại Sư)                  points >= 10.000
+//	Level 3: Quasi-Grandmaster       (Chuẩn Tông Sư)           points >= 50.000
+//	Level 4: Grandmaster             (Tông Sư)                 points >= 100.000
+//	Level 5: Quasi-Great Grandmaster (Chuẩn Đại Tông Sư)       points >= 500.000
+//	Level 6: Great Grandmaster       (Đại Tông Sư)             points >= 1.000.000
+//	Level 7: Quasi-Supreme Grandmaster (Chuẩn Vô Thượng)       points >= 5.000.000
+//	Level 8: Supreme Grandmaster     (Vô Thượng Đại Tông Sư)   points >= 10.000.000
 //
 // The realm is a requirement for rank advancement, not gated by rank: to
 // advance to Rank 7 a player must own at least one path at Grandmaster
-// (Tông Sư), Rank 8 requires one at Great Grandmaster, Rank 9 requires one at
-// Supreme Grandmaster (see PathMasteryLevelRequiredForRank / HasPathMastery).
+// (Tông Sư, level 4), Rank 8 requires one at Great Grandmaster (level 6),
+// Rank 9 requires one at Supreme Grandmaster (level 8)
+// (see PathMasteryLevelRequiredForRank / HasPathMasteryAtLeast).
 //
 // Points are earned by casting path killer moves, refining Gu, instance
 // attainment rewards, etc.
@@ -62,37 +67,55 @@ func CalculatePathMasteryGain(guRank int, pathLevel int, baseGain int) int {
 // Attainment milestones and level multipliers are centralized in balance.go.
 var pathMasteryLevelMultipliers = PathMasteryLevelMultipliers
 
-// PathMasteryLevel returns the attained realm level (0-4) for a given point
+// PathMasteryLevel returns the attained realm level (0-8) for a given point
 // count. Level is a pure function of points (rank gates are enforced at
 // rank-up time, not here).
 func PathMasteryLevel(points int) int {
 	switch {
 	case points >= PathMasterySupremeGrandmasterPoints:
-		return 4
+		return 8
+	case points >= PathMasteryQuasiSupremeGrandmasterPoints:
+		return 7
 	case points >= PathMasteryGreatGrandmasterPoints:
-		return 3
+		return 6
+	case points >= PathMasteryQuasiGreatGrandmasterPoints:
+		return 5
 	case points >= PathMasteryGrandmasterPoints:
-		return 2
+		return 4
+	case points >= PathMasteryQuasiGrandmasterPoints:
+		return 3
 	case points >= PathMasteryMasterPoints:
+		return 2
+	case points >= PathMasteryQuasiMasterPoints:
 		return 1
 	}
 	return 0
 }
 
 // PathMasteryLevelName returns the canonical English level name for a level
-// index (0-4). Used for logging / display.
+// index (0-8). Used for logging / display.
 func PathMasteryLevelName(level int) string {
-	names := [5]string{"Ordinary", "Master", "Grandmaster", "Great Grandmaster", "Supreme Grandmaster"}
-	if level < 0 || level > 4 {
+	names := [9]string{
+		"Ordinary",
+		"Quasi-Master",
+		"Master",
+		"Quasi-Grandmaster",
+		"Grandmaster",
+		"Quasi-Great Grandmaster",
+		"Great Grandmaster",
+		"Quasi-Supreme Grandmaster",
+		"Supreme Grandmaster",
+	}
+	if level < 0 || level > 8 {
 		return "Ordinary"
 	}
 	return names[level]
 }
 
 // PathMasteryLevelMultiplier returns the combat multiplier for an attainment
-// level (0-4). Level 0 = 1.0, Master = 1.1, ..., Supreme = 1.5.
+// level (0-8). Level 0 = 1.0, Master = 1.1, ..., Supreme = 1.5.
 func PathMasteryLevelMultiplier(level int) float64 {
-	if level < 0 || level > 4 {
+	if level < 0 || level > 8 {
 		return 1.0
 	}
 	return pathMasteryLevelMultipliers[level]
@@ -128,19 +151,19 @@ func PathMasteryMultiplier(pathMasteries map[string]int, paths []string) float64
 // PathMasteryLevelRequiredForRank returns the minimum path-mastery level
 // required to advance to the given rank:
 //
-//	Rank 7 -> level 2 (Tông Sư / Grandmaster)
-//	Rank 8 -> level 3 (Đại Tông Sư / Great Grandmaster)
-//	Rank 9 -> level 4 (Vô Thượng Đại Tông Sư / Supreme Grandmaster)
+//	Rank 7 -> level 4 (Tông Sư / Grandmaster)
+//	Rank 8 -> level 6 (Đại Tông Sư / Great Grandmaster)
+//	Rank 9 -> level 8 (Vô Thượng Đại Tông Sư / Supreme Grandmaster)
 //
 // Returns 0 for ranks below 7 (no path mastery requirement).
 func PathMasteryLevelRequiredForRank(rank int) int {
 	switch rank {
 	case 7:
-		return 2
-	case 8:
-		return 3
-	case 9:
 		return 4
+	case 8:
+		return 6
+	case 9:
+		return 8
 	}
 	return 0
 }
@@ -172,16 +195,24 @@ func HasPathMasteryAtLeast(pathMasteries map[string]int, minLevel int) bool {
 }
 
 // PathMasteryPointsForLevel returns the minimum points milestone for a given
-// level (0-4). Level 0 returns 0.
+// level (0-8). Level 0 returns 0.
 func PathMasteryPointsForLevel(level int) int {
 	switch level {
 	case 1:
-		return PathMasteryMasterPoints
+		return PathMasteryQuasiMasterPoints
 	case 2:
-		return PathMasteryGrandmasterPoints
+		return PathMasteryMasterPoints
 	case 3:
-		return PathMasteryGreatGrandmasterPoints
+		return PathMasteryQuasiGrandmasterPoints
 	case 4:
+		return PathMasteryGrandmasterPoints
+	case 5:
+		return PathMasteryQuasiGreatGrandmasterPoints
+	case 6:
+		return PathMasteryGreatGrandmasterPoints
+	case 7:
+		return PathMasteryQuasiSupremeGrandmasterPoints
+	case 8:
 		return PathMasterySupremeGrandmasterPoints
 	}
 	return 0

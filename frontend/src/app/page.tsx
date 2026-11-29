@@ -1008,6 +1008,10 @@ export default function Home() {
                 <span className="absolute bottom-3 right-4 font-mono text-[10px] text-amber-100/50">Tân cơ duyên</span>
               </section>
               <div className="grid gap-2 sm:grid-cols-2">
+                <article className="rounded-xl border border-amber-400/30 bg-amber-950/35 p-3 sm:col-span-2">
+                  <span className="text-lg">🧪</span><h4 className="mt-1 text-xs font-bold text-amber-200">Mới: Cổ Tự Sáng Tạo &amp; 9 Bậc Cảnh Giới Lưu Phái</h4>
+                  <p className="mt-1 text-[10px] leading-relaxed text-slate-200/85">Mở tab <strong>Sáng Tạo Cổ</strong> trong Lò Luyện để nghiền Cổ mẫu mở khóa mảnh effect chiến đấu, tự lắp ghép Cổ Trùng trong trần <em>Power Budget</em> và chia sẻ vào kho chung toàn server. Hệ thống Cảnh Giới Lưu Phái nay chia làm <strong>9 bậc</strong> (thêm 4 bậc <em>Chuẩn Đại Sư, Chuẩn Tông Sư, Chuẩn Đại Tông Sư, Chuẩn Vô Thượng</em>) và Đạo Ngân Luyện Đạo chuyển sang khuếch đại phần Cảnh giới khi luyện cổ.</p>
+                </article>
                 <article className="rounded-xl border border-sky-400/20 bg-sky-950/30 p-3">
                   <span className="text-lg">⚔️</span><h4 className="mt-1 text-xs font-bold text-sky-200">Giao chiến theo lượt</h4>
                   <p className="mt-1 text-[10px] leading-relaxed text-slate-300/75">Chạm trán quái khi bước vào ô có quái.</p>

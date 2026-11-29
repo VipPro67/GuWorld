@@ -163,25 +163,25 @@ func computeRefineRate(q refineQuerier, player *models.Player, recipe models.Ref
 		snap.MasteryMultiplierMax = stage.MasteryMultiplierMax
 	}
 
-	var pathRaw []byte
-	if err := q.QueryRow(`SELECT path FROM gu_dictionary WHERE id = $1 AND rank = $2`, recipe.TargetGuID, recipe.TargetRank).Scan(&pathRaw); err != nil {
-		return snap, fmt.Errorf("query target Gu path: %w", err)
-	}
 	var paths []string
-	if err := json.Unmarshal(pathRaw, &paths); err != nil {
-		paths = []string{string(pathRaw)}
+	if spec, ok := models.GetGu(recipe.TargetGuID, recipe.TargetRank); ok && len(spec.Path) > 0 {
+		paths = spec.Path
+	} else {
+		var pathRaw []byte
+		if err := q.QueryRow(`SELECT path FROM gu_dictionary WHERE id = $1 AND rank = $2`, recipe.TargetGuID, recipe.TargetRank).Scan(&pathRaw); err != nil {
+			return snap, fmt.Errorf("query target Gu path: %w", err)
+		}
+		if err := json.Unmarshal(pathRaw, &paths); err != nil {
+			paths = []string{string(pathRaw)}
+		}
 	}
 
-	// Target path attainment bonus & points
+	// Target path attainment bonus
 	targetPathMastery := 0.0
-	targetPathPoints := 0
 	if player.PathMasteries != nil {
 		for _, path := range paths {
 			cleanPath := strings.TrimSuffix(strings.ToLower(path), " path")
 			if points, ok := player.PathMasteries[cleanPath]; ok {
-				if points > targetPathPoints {
-					targetPathPoints = points
-				}
 				bonus := gamefx.TargetPathMasteryBonus(gamefx.PathMasteryLevel(points))
 				if bonus > targetPathMastery {
 					targetPathMastery = bonus
@@ -199,9 +199,12 @@ func computeRefineRate(q refineQuerier, player *models.Player, recipe models.Ref
 	if player.PathMasteries != nil {
 		refinementPoints = player.PathMasteries["refinement"]
 	}
-	refinementDaoBonus := gamefx.RefinementDaoBonus(refinementMarks, targetPathPoints, recipe.TargetRank)
 	refinementRealm := gamefx.PathMasteryLevel(refinementPoints)
-	refinementMasteryBonus := gamefx.RefinementMasteryBonus(refinementRealm)
+	masteryRetention := gamefx.RefinementMasteryRetention(recipe.TargetRank)
+	refinementMasteryBonus := gamefx.RefinementMasteryBonus(refinementRealm) * masteryRetention
+	targetPathMastery *= masteryRetention
+	// Đạo Ngân Luyện Đạo khuếch đại một phần của Cảnh Giới Lưu Phái
+	refinementDaoBonus := gamefx.RefinementDaoBonus(refinementMarks, refinementMasteryBonus+targetPathMastery, recipe.TargetRank)
 
 	// Luck Bonus
 	luckMarks := int64(0)
@@ -253,11 +256,9 @@ func computeRefineRate(q refineQuerier, player *models.Player, recipe models.Ref
 	}
 	materialQualityBonus := input.materialQualityBonus
 
-	// Apply Immortal Penalty to flat bonuses for Rank 6+
+	// Apply Immortal Penalty to flat external bonuses for Rank 6+
 	immortalPenalty := gamefx.RefinementImmortalPenalty(recipe.TargetRank)
 	if immortalPenalty > 1.0 {
-		refinementMasteryBonus /= immortalPenalty
-		targetPathMastery /= immortalPenalty
 		luckBonus /= immortalPenalty
 		supportBonus /= immortalPenalty
 		envBonus /= immortalPenalty
@@ -311,8 +312,44 @@ func computeRefineRate(q refineQuerier, player *models.Player, recipe models.Ref
 }
 
 // fetchRefiningRecipe loads a recipe by its derived recipe_id — memory cache
-// first, DB fallback. Used by both the quick path and refine sessions.
+// first, DB fallback (including custom_refining_recipes for crecipe_*).
 func fetchRefiningRecipe(q refineQuerier, recipeID string) (models.RefiningRecipe, error) {
+	if models.IsCustomRecipeID(recipeID) {
+		var (
+			rec        models.RefiningRecipe
+			reqGusRaw  []byte
+			reqMatsRaw []byte
+		)
+		err := q.QueryRow(`
+			SELECT target_gu_id, target_rank, required_gus, required_materials,
+			       success_rate, primeval_stones_cost, immortal_essence_stones_cost
+			FROM custom_refining_recipes
+			WHERE id = $1
+		`, recipeID).Scan(
+			&rec.TargetGuID, &rec.TargetRank, &reqGusRaw, &reqMatsRaw,
+			&rec.SuccessRate, &rec.PrimevalStonesCost, &rec.ImmortalEssenceStonesCost,
+		)
+		if err != nil {
+			return models.RefiningRecipe{}, err
+		}
+		rec.ID = recipeID
+		rec.Variant = 1
+		var reqGuIDs []string
+		_ = json.Unmarshal(reqGusRaw, &reqGuIDs)
+		if len(reqGuIDs) > 0 {
+			rec.RequiredGus = make(models.RequiredGusMap, len(reqGuIDs))
+			for _, gid := range reqGuIDs {
+				item := rec.RequiredGus[gid]
+				item.Qty++
+				if item.Rank <= 0 {
+					item.Rank = max(1, rec.TargetRank-1)
+				}
+				rec.RequiredGus[gid] = item
+			}
+		}
+		_ = json.Unmarshal(reqMatsRaw, &rec.RequiredMaterials)
+		return rec, nil
+	}
 	targetGuID, targetRank, variant, err := ParseRecipeID(recipeID)
 	if err != nil {
 		return models.RefiningRecipe{}, fmt.Errorf("ID công thức không hợp lệ")
@@ -460,6 +497,17 @@ func GetRecipes(c *gin.Context) {
 		if rate, ok := unlockedMap[recipe.ID]; ok {
 			recipe.CompletionRate = rate
 			recipes = append(recipes, recipe)
+		}
+	}
+
+	// Include unlocked Custom Gu recipes (crecipe_*)
+	for rID, rate := range unlockedMap {
+		if !models.IsCustomRecipeID(rID) {
+			continue
+		}
+		if cRec, err := fetchRefiningRecipe(db.DB, rID); err == nil {
+			cRec.CompletionRate = rate
+			recipes = append(recipes, cRec)
 		}
 	}
 

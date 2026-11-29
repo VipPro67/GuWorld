@@ -84,20 +84,20 @@ func TestScoutingScorersApplyPassiveScoutingInputs(t *testing.T) {
 
 func TestGetPathAttainment(t *testing.T) {
 	masteries := models.PathMasteriesMap{
-		"wisdom":      15000,  // Level 1: Master
-		"information": 120000, // Level 2: Grandmaster
+		"wisdom":      15000,  // Level 2: Master
+		"information": 120000, // Level 4: Grandmaster
 	}
 
 	base, mult := GetPathAttainment(masteries, "wisdom")
-	if mult != ScoutingAttainMult[1] || base != ScoutingAttainBase[1] {
+	if mult != ScoutingAttainMult[2] || base != ScoutingAttainBase[2] {
 		t.Errorf("wisdom master: got base=%f mult=%f, want %f/%f",
-			base, mult, ScoutingAttainBase[1], ScoutingAttainMult[1])
+			base, mult, ScoutingAttainBase[2], ScoutingAttainMult[2])
 	}
 
 	// Highest attained level among the candidates wins.
 	baseMax, multMax := GetPathAttainment(masteries, "wisdom", "information")
-	if multMax != ScoutingAttainMult[2] || baseMax != ScoutingAttainBase[2] {
-		t.Errorf("expected level 2 values, got base=%f mult=%f", baseMax, multMax)
+	if multMax != ScoutingAttainMult[4] || baseMax != ScoutingAttainBase[4] {
+		t.Errorf("expected level 4 values, got base=%f mult=%f", baseMax, multMax)
 	}
 
 	// The flat base must strictly increase: Cảnh giới is the dominant pillar.
@@ -123,8 +123,8 @@ func TestMaxPathLevelExactMatch(t *testing.T) {
 	}
 	// Exact hit still works, including the "X Path" spelling from CSV.
 	mixed := models.PathMasteriesMap{"Wisdom Path": 120000}
-	if lvl := maxPathLevel(mixed, "wisdom"); lvl != 2 {
-		t.Errorf("expected level 2 for 'Wisdom Path', got %d", lvl)
+	if lvl := maxPathLevel(mixed, "wisdom"); lvl != 4 {
+		t.Errorf("expected level 4 for 'Wisdom Path', got %d", lvl)
 	}
 }
 
@@ -426,10 +426,10 @@ func TestLuckRollBounds(t *testing.T) {
 func TestCalculateSeverCluesPower(t *testing.T) {
 	player := &models.Player{
 		CultivationState: models.CultivationState{Rank: 5},
-		DaoState:         models.DaoState{PathMasteries: models.PathMasteriesMap{"sword": 120000}}, // Grandmaster 1.5
+		DaoState:         models.DaoState{PathMasteries: models.PathMasteriesMap{"sword": 120000}}, // Grandmaster (level 4)
 	}
 	power := CalculateSeverCluesPower(player, nil)
-	want := 50.0 * ScoutingAttainMult[2]
+	want := 50.0 * ScoutingAttainMult[4]
 	if math.Abs(power-want) > 1e-9 {
 		t.Errorf("expected %f, got %f", want, power)
 	}

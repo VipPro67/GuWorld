@@ -220,11 +220,15 @@ export function translatePath(path: string | undefined): string {
 }
 
 export const MASTERY_MAP: Record<string, string> = {
-  Ordinary: "Phổ Thông",
+  Ordinary: "Phàm nhân (Phổ thông)",
+  "Quasi-Master": "Chuẩn Đại Sư",
   Master: "Đại Sư",
+  "Quasi-Grandmaster": "Chuẩn Tông Sư",
   Grandmaster: "Tông Sư",
+  "Quasi-Great Grandmaster": "Chuẩn Đại Tông Sư",
   "Great Grandmaster": "Đại Tông Sư",
-  "Supreme Grandmaster": "Vô Thượng Tông Sư",
+  "Quasi-Supreme Grandmaster": "Chuẩn Vô Thượng",
+  "Supreme Grandmaster": "Vô Thượng Đại Tông Sư",
 };
 
 export function translateMastery(mastery: string | undefined): string {
@@ -242,8 +246,12 @@ export {
 export type { PathMasteryLevelKey } from "./balance.ts";
 export const MASTERY_LEVEL_KEYS = [
   "Ordinary",
+  "Quasi-Master",
   "Master",
+  "Quasi-Grandmaster",
   "Grandmaster",
+  "Quasi-Great Grandmaster",
   "Great Grandmaster",
+  "Quasi-Supreme Grandmaster",
   "Supreme Grandmaster",
 ];

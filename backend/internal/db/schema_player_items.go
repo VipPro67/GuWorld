@@ -102,7 +102,6 @@ func schemaPlayerItems() error {
 		gu_id VARCHAR(50) NOT NULL,
 		gu_rank INTEGER NOT NULL DEFAULT 1,
 		rank INTEGER NOT NULL DEFAULT 1,
-		FOREIGN KEY (gu_id, gu_rank) REFERENCES gu_dictionary(id, rank) ON UPDATE CASCADE ON DELETE RESTRICT,
 		level INTEGER NOT NULL DEFAULT 1,
 		hunger DOUBLE PRECISION NOT NULL DEFAULT 100,
 		refinement_progress DOUBLE PRECISION NOT NULL DEFAULT 100,
@@ -118,7 +117,8 @@ func schemaPlayerItems() error {
 		created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
 		updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
 		last_fed_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-	);`); err != nil {
+	);
+	ALTER TABLE player_gu DROP CONSTRAINT IF EXISTS player_gu_gu_id_gu_rank_fkey;`); err != nil {
 		return err
 	}
 	if err := execSchema("player_gu_player_gu_idx", `

@@ -1140,10 +1140,13 @@ func GetGu(id string, rank int) (GuDictionaryItem, bool) {
 		}
 	}
 	if !ok {
-		return GuDictionaryItem{}, false
+		return lookupCustomGu(id, rank)
 	}
 	item, found := ranks[rank]
-	return item, found
+	if !found {
+		return lookupCustomGu(id, rank)
+	}
+	return item, true
 }
 
 func GetGuAny(id string) (GuDictionaryItem, bool) {
@@ -1158,7 +1161,7 @@ func GetGuAny(id string) (GuDictionaryItem, bool) {
 		}
 	}
 	if !ok {
-		return GuDictionaryItem{}, false
+		return lookupCustomGu(id, 0)
 	}
 	var best GuDictionaryItem
 	found := false

@@ -217,11 +217,11 @@ func DeductionBreakdown(
 	}
 	// Tín đạo phe công khuếch đại clue.
 	faithLvl := maxPathLevel(viewer.PathMasteries, "information")
-	clue *= 1 + 0.15*float64(faithLvl)
+	clue *= 1 + 0.075*float64(faithLvl)
 	// Tín đạo phe thủ phong tỏa / bóp méo clue.
 	if target != nil {
 		targetFaith := maxPathLevel(target.PathMasteries, "information")
-		clue *= 1 - math.Min(0.5, float64(targetFaith)*0.12)
+		clue *= 1 - math.Min(0.5, float64(targetFaith)*0.06)
 	}
 	clue += extraClue
 	// Hard cap: clue không gánh được full chỉ bằng manh mối.
@@ -349,7 +349,7 @@ func concealmentBreakdown(
 	}
 	transLvl := maxPathLevel(target.PathMasteries, "transformation")
 	darkLvl := maxPathLevel(target.PathMasteries, "dark")
-	realmDao := stat*(attainMult*daoBonus-1) + attainBase + float64(transLvl)*8.0
+	realmDao := stat*(attainMult*daoBonus-1) + attainBase + float64(transLvl)*4.0
 
 	// Thiên đạo veil: che / bóp méo thiên cơ, chỉ Tiên nhân.
 	veil := 0.0
@@ -359,7 +359,7 @@ func concealmentBreakdown(
 		if targetDaoMarks != nil {
 			heavenMarks = targetDaoMarks["heaven"]
 		}
-		veil = float64(heavenLvl)*20.0 + float64(heavenMarks)/500.0
+		veil = float64(heavenLvl)*10.0 + float64(heavenMarks)/500.0
 	}
 
 	// Pillar 3 (anti-clue): rào cản không gian + Ám che vị trí.
@@ -367,7 +367,7 @@ func concealmentBreakdown(
 	if viewerRegion != "" && target.CurrentRegion != "" && !strings.EqualFold(viewerRegion, target.CurrentRegion) {
 		distance = 35.0 // Cross-region boundary
 	}
-	if darkLvl >= 1 {
+	if darkLvl >= 2 {
 		distance += 10.0
 	}
 
@@ -402,7 +402,7 @@ func heavenPierce(viewer *models.Player, viewerDaoMarks models.DaoMarksMap) floa
 	if viewerDaoMarks != nil {
 		heavenMarks = viewerDaoMarks["heaven"]
 	}
-	return float64(lvl)*10.0 + float64(heavenMarks)/500.0
+	return float64(lvl)*5.0 + float64(heavenMarks)/500.0
 }
 
 // RollLuckDelta rolls the Vận đạo jitter for player-vs-player divination.
@@ -418,19 +418,19 @@ func RollLuckDelta(
 	if target != nil {
 		tLvl = maxPathLevel(target.PathMasteries, "luck")
 	}
-	width := 10.0 + 10.0*float64(max(vLvl, tLvl)) + 0.5*math.Abs(sumLuck(viewerGus)-sumLuck(targetGus))
-	width /= 1.0 + 0.2*float64(vLvl)
+	width := 10.0 + 5.0*float64(max(vLvl, tLvl)) + 0.5*math.Abs(sumLuck(viewerGus)-sumLuck(targetGus))
+	width /= 1.0 + 0.1*float64(vLvl)
 	r := rollLuckFloat()*2 - 1
-	bias := -3.0 * float64(tLvl-vLvl)
+	bias := -1.5 * float64(tLvl-vLvl)
 	return r*width + bias
 }
 
 // RollLuckGuDelta rolls the Vận jitter for Gu divination against a Gu of targetRank.
 func RollLuckGuDelta(viewer *models.Player, viewerGus []models.GuInstance, targetRank int) float64 {
 	vLvl := maxPathLevel(viewer.PathMasteries, "luck")
-	width := (10.0 + 6.0*float64(targetRank)) / (1.0 + 0.2*float64(vLvl))
+	width := (10.0 + 6.0*float64(targetRank)) / (1.0 + 0.1*float64(vLvl))
 	r := rollLuckFloat()*2 - 1
-	bias := -1.0*float64(targetRank) + 2.0*float64(vLvl)
+	bias := -1.0*float64(targetRank) + 1.0*float64(vLvl)
 	return r*width + bias
 }
 

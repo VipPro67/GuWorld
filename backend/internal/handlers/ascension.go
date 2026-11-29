@@ -223,7 +223,7 @@ func hasVitalGu(player *models.Player) bool {
 }
 
 // eligibleAscensionReleaseGu returns the player's rank-5 Gu whose path has
-// reached Đại Sư (level 1) — the pool for the Thả Cổ phase.
+// reached Đại Sư (level 2) — the pool for the Thả Cổ phase.
 func eligibleAscensionReleaseGu(player *models.Player) []models.GuInstance {
 	eligible := []models.GuInstance{}
 	for _, inst := range player.GuInventory {
@@ -239,7 +239,7 @@ func eligibleAscensionReleaseGu(player *models.Player) []models.GuInstance {
 			if clean == "" || clean == heavenDaoPath {
 				continue
 			}
-			if gamefx.PathMasteryLevel(player.PathMasteries[clean]) >= 1 {
+			if gamefx.PathMasteryLevel(player.PathMasteries[clean]) >= 2 {
 				eligible = append(eligible, inst)
 				break
 			}
@@ -1013,7 +1013,7 @@ func AscensionRelease(c *gin.Context) {
 				break
 			}
 		}
-		if path == "" || gamefx.PathMasteryLevel(player.PathMasteries[path]) < 1 {
+		if path == "" || gamefx.PathMasteryLevel(player.PathMasteries[path]) < 2 {
 			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Lưu phái của %s chưa đạt cảnh giới Đại Sư (10.000 Chân Ý)", spec.Name)})
 			return
 		}

@@ -33,8 +33,8 @@ func TestCalculateDaoNganDetailed(t *testing.T) {
 	if fireDetail.Path != "fire" {
 		t.Errorf("expected first path fire, got %s", fireDetail.Path)
 	}
-	if fireDetail.AttainmentLevel != 3 {
-		t.Errorf("expected fire attainment level 3, got %d", fireDetail.AttainmentLevel)
+	if fireDetail.AttainmentLevel != 6 {
+		t.Errorf("expected fire attainment level 6, got %d", fireDetail.AttainmentLevel)
 	}
 	if fireDetail.RealmControlPct != 45.0 {
 		t.Errorf("expected fire realm control 45.0%%, got %f", fireDetail.RealmControlPct)

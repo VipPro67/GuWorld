@@ -88,7 +88,7 @@ func checkApertureAbsorptionEligibility(rank int, targetMarks models.DaoMarksMap
 	if maxMarks <= 0 {
 		return absorptionEligibility{}, errors.New("Tiên Khiếu mục tiêu không có Đạo Ngân dương để xác định lưu phái chủ đạo")
 	}
-	requiredLevel := map[int]int{6: 1, 7: 2, 8: 3, 9: 4}[rank]
+	requiredLevel := map[int]int{6: 2, 7: 4, 8: 6, 9: 8}[rank]
 	paths := make([]string, 0, len(dominant))
 	for path, marks := range dominant {
 		if marks == maxMarks {

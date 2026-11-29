@@ -12,28 +12,40 @@ import (
 // ========================================================================
 
 const (
-	// PathMasteryMasterPoints is the milestone to reach Master (level 1 / Đại Sư).
+	// PathMasteryQuasiMasterPoints is the milestone to reach Quasi-Master (level 1 / Chuẩn Đại Sư).
+	PathMasteryQuasiMasterPoints = 5000
+	// PathMasteryMasterPoints is the milestone to reach Master (level 2 / Đại Sư).
 	PathMasteryMasterPoints = 10000
-	// PathMasteryGrandmasterPoints is the milestone to reach Grandmaster (level 2 / Tông Sư).
+	// PathMasteryQuasiGrandmasterPoints is the milestone to reach Quasi-Grandmaster (level 3 / Chuẩn Tông Sư).
+	PathMasteryQuasiGrandmasterPoints = 50000
+	// PathMasteryGrandmasterPoints is the milestone to reach Grandmaster (level 4 / Tông Sư).
 	PathMasteryGrandmasterPoints = 100000
-	// PathMasteryGreatGrandmasterPoints is the milestone to reach Great Grandmaster (level 3 / Đại Tông Sư).
+	// PathMasteryQuasiGreatGrandmasterPoints is the milestone to reach Quasi-Great Grandmaster (level 5 / Chuẩn Đại Tông Sư).
+	PathMasteryQuasiGreatGrandmasterPoints = 500000
+	// PathMasteryGreatGrandmasterPoints is the milestone to reach Great Grandmaster (level 6 / Đại Tông Sư).
 	PathMasteryGreatGrandmasterPoints = 1000000
-	// PathMasterySupremeGrandmasterPoints is the milestone to reach Supreme Grandmaster (level 4 / Vô Thượng Đại Tông Sư).
+	// PathMasteryQuasiSupremeGrandmasterPoints is the milestone to reach Quasi-Supreme Grandmaster (level 7 / Chuẩn Vô Thượng).
+	PathMasteryQuasiSupremeGrandmasterPoints = 5000000
+	// PathMasterySupremeGrandmasterPoints is the milestone to reach Supreme Grandmaster (level 8 / Vô Thượng Đại Tông Sư).
 	PathMasterySupremeGrandmasterPoints = 10000000
 )
 
-// PathMasteryLevelMultipliers maps an attainment level (0-4) to its bonus
-// multiplier used in combat (mirrors the old level-name table).
-// Level 0 (Ordinary): 1.0
-// Level 1 (Master): 1.1
-// Level 2 (Grandmaster): 1.25
-// Level 3 (Great Grandmaster): 1.4
-// Level 4 (Supreme Grandmaster): 1.5
-var PathMasteryLevelMultipliers = [5]float64{1.0, 1.1, 1.25, 1.4, 1.5}
+// PathMasteryLevelMultipliers maps an attainment level (0-8) to its bonus
+// multiplier used in combat.
+// Level 0 (Ordinary / Phàm nhân (Phổ thông)): 1.0
+// Level 1 (Quasi-Master / Chuẩn Đại Sư): 1.05
+// Level 2 (Master / Đại Sư): 1.1
+// Level 3 (Quasi-Grandmaster / Chuẩn Tông Sư): 1.17
+// Level 4 (Grandmaster / Tông Sư): 1.25
+// Level 5 (Quasi-Great Grandmaster / Chuẩn Đại Tông Sư): 1.32
+// Level 6 (Great Grandmaster / Đại Tông Sư): 1.4
+// Level 7 (Quasi-Supreme Grandmaster / Chuẩn Vô Thượng): 1.45
+// Level 8 (Supreme Grandmaster / Vô Thượng Đại Tông Sư): 1.5
+var PathMasteryLevelMultipliers = [9]float64{1.0, 1.05, 1.1, 1.17, 1.25, 1.32, 1.4, 1.45, 1.5}
 
 const (
-	// PathMasteryEfficiencyLossPerLevel is the reduction in mastery gain per path level attained (20% per level).
-	PathMasteryEfficiencyLossPerLevel = 0.20
+	// PathMasteryEfficiencyLossPerLevel is the reduction in mastery gain per path level attained (10% per level).
+	PathMasteryEfficiencyLossPerLevel = 0.10
 )
 
 // PathMasteryGuUseBaseGains defines the base Chân Ý earned each time a Gu is
@@ -129,19 +141,18 @@ const (
 
 	// RefineRealmTimeDiscountPerLevel giảm tổng thời gian phiên luyện theo
 	// mỗi cấp cảnh giới Luyện Đạo của người chơi (Chân Ý càng cao lò càng
-	// thuần): level 1 → −5%, Supreme Grandmaster (level 4) → −20%.
-	RefineRealmTimeDiscountPerLevel = 0.05
+	// thuần): level 2 (Đại Sư) → −5%, Supreme Grandmaster (level 8) → −20%.
+	RefineRealmTimeDiscountPerLevel = 0.025
 	// RefineRealmTimeDiscountMax là trần giảm thời gian (không vượt qua trần này).
 	RefineRealmTimeDiscountMax = 0.20
 	// RefineRealmTimeScaleFloor là sàn hệ số thời gian (an toàn cấu hình).
 	RefineRealmTimeScaleFloor = 0.50
 )
 
-// RefinementMasteryBonuses maps refinement path attainment realm (0-4) to success rate bonus.
-// Realm 0: 0.0, Realm 1: 0.05, Realm 2: 0.10, Realm 3: 0.18, Realm 4: 0.25.
-var RefinementMasteryBonuses = [5]float64{0.0, 0.05, 0.10, 0.18, 0.25}
+// RefinementMasteryBonuses maps refinement path attainment realm (0-8) to success rate bonus.
+var RefinementMasteryBonuses = [9]float64{0.0, 0.03, 0.06, 0.09, 0.13, 0.17, 0.22, 0.26, 0.30}
 
-// RefinementMasteryBonus returns the refinement success bonus for a given realm level (0-4).
+// RefinementMasteryBonus returns the refinement success bonus for a given realm level (0-8).
 func RefinementMasteryBonus(realm int) float64 {
 	if realm <= 0 {
 		return 0.0
@@ -152,9 +163,8 @@ func RefinementMasteryBonus(realm int) float64 {
 	return RefinementMasteryBonuses[realm]
 }
 
-// TargetPathMasteryBonuses maps target path attainment realm (0-4) to success rate bonus.
-// Realm 0: 0.0, Realm 1: 0.02, Realm 2: 0.05, Realm 3: 0.08, Realm 4: 0.10.
-var TargetPathMasteryBonuses = [5]float64{0.0, 0.02, 0.05, 0.08, 0.10}
+// TargetPathMasteryBonuses maps target path attainment realm (0-8) to success rate bonus.
+var TargetPathMasteryBonuses = [9]float64{0.0, 0.01, 0.02, 0.035, 0.05, 0.065, 0.08, 0.09, 0.10}
 
 // TargetPathMasteryBonus returns the target path success bonus for a given realm level (0-4).
 func TargetPathMasteryBonus(realm int) float64 {
@@ -203,14 +213,67 @@ func RefineSessionTimeScale(refinementRealm int) float64 {
 	return scale
 }
 
-// RefinementDaoBonus calculates the bonus rate granted by refinement dao marks and target path points.
-func RefinementDaoBonus(refinementMarks int64, targetPathPoints int, targetRank int) float64 {
-	if refinementMarks <= 0 {
+// RefinementMasteryRetention returns the fraction of path mastery bonuses
+// (Luyện Đạo + lưu phái mục tiêu) retained at a given target rank.
+// Mortal ranks keep 100%; immortal ranks gently taper to 80% at Rank 9.
+func RefinementMasteryRetention(targetRank int) float64 {
+	switch targetRank {
+	case 6:
+		return 0.92
+	case 7:
+		return 0.88
+	case 8:
+		return 0.84
+	case 9:
+		return 0.80
+	default:
+		if targetRank > 9 {
+			return 0.80
+		}
+		return 1.0
+	}
+}
+
+// RefinementDaoSoftcap returns the half-saturation Dao Mark count for
+// amplifying path mastery bonuses at a given target rank.
+func RefinementDaoSoftcap(targetRank int) float64 {
+	switch targetRank {
+	case 1:
+		return 200
+	case 2:
+		return 500
+	case 3:
+		return 1000
+	case 4:
+		return 2500
+	case 5:
+		return 5000
+	case 6:
+		return 20000
+	case 7:
+		return 100000
+	case 8:
+		return 400000
+	case 9:
+		return 1000000
+	default:
+		if targetRank > 9 {
+			return 1000000
+		}
+		return 200
+	}
+}
+
+// RefinementDaoBonus calculates the bonus rate granted by refinement dao marks
+// as an amplification of the player's effective path mastery bonus (up to +100%
+// of masteryBonus at high Dao Marks, following marks / (marks + softcap)).
+func RefinementDaoBonus(refinementMarks int64, masteryBonus float64, targetRank int) float64 {
+	if refinementMarks <= 0 || masteryBonus <= 0 {
 		return 0.0
 	}
-	masteryMultiplier := 1.0 + float64(targetPathPoints)
-	scale := RankScale(targetRank)
-	return (RefinementDaoMarkFactor * math.Sqrt(float64(refinementMarks)) * masteryMultiplier) / scale
+	softcap := RefinementDaoSoftcap(targetRank)
+	daoRatio := float64(refinementMarks) / (float64(refinementMarks) + softcap)
+	return masteryBonus * daoRatio
 }
 
 // RefinementLuckBonus calculates the luck bonus from luck dao marks and active status modifiers.
@@ -250,11 +313,11 @@ func CalculateRefinementPathGain(targetRank, refinementRealm int) int {
 
 const (
 	// DeductionWisdomRealmWeight is the multiplier for wisdom realm in deduction.
-	DeductionWisdomRealmWeight = 3.0
+	DeductionWisdomRealmWeight = 1.5
 	// DeductionRefineRealmWeight is the multiplier for refinement realm in deduction.
-	DeductionRefineRealmWeight = 2.0
+	DeductionRefineRealmWeight = 1.0
 	// DeductionTargetRealmWeight is the multiplier for target path realm in deduction.
-	DeductionTargetRealmWeight = 1.0
+	DeductionTargetRealmWeight = 0.5
 	// DeductionBaseImprovementMin is the minimum base progress percentage added per deduction.
 	DeductionBaseImprovementMin = 10.0
 	// DeductionBaseImprovementRange is the random progress range (10% to 25%).
@@ -389,14 +452,14 @@ func ImmortalPenaltyRates(rank int) (daoLossRate float64, masteryLossRate float6
 //  2. Cổ trùng (INVESTIGATION)
 //  3. Đạo ngân (immortal_apertures.dao_marks)
 
-// ScoutingAttainBase là base PHẲNG theo bậc cảnh giới (0-4), cộng thẳng vào
+// ScoutingAttainBase là base PHẲNG theo bậc cảnh giới (0-8), cộng thẳng vào
 // realm_dao mà không nhân rank. Nhờ vậy tu vi là yếu tố phụ thuộc rank duy
 // nhất, còn cảnh giới trả về giá trị ở mọi bậc.
-var ScoutingAttainBase = [5]float64{0, 50, 140, 280, 470}
+var ScoutingAttainBase = [9]float64{0, 25, 50, 95, 140, 210, 280, 375, 470}
 
 // ScoutingAttainMult là phần nhân nhẹ lên stat theo bậc cảnh giới. Giữ ở mức
 // thấp (trần ×1.30) để đạo ngân không thể nhấn chìm cảnh giới.
-var ScoutingAttainMult = [5]float64{1.00, 1.05, 1.12, 1.20, 1.30}
+var ScoutingAttainMult = [9]float64{1.00, 1.02, 1.05, 1.08, 1.12, 1.16, 1.20, 1.25, 1.30}
 
 // ScoutingInvestigationWeight hệ số cho chỉ số INVESTIGATION của Cổ trang bị.
 // Đối xứng với DISGUISE ×5 của phe thủ (xem ScoutingDisguiseWeight) để công và

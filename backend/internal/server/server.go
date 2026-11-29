@@ -891,6 +891,19 @@ func SetupRouter(shub *uihub.ShardedHub, _ ...any) *gin.Engine {
 			refining.POST("/sessions/:id/ack", handlers.AckRefineSession)
 		}
 
+		// Custom Gu Creation — group: 30/min, per player: 20/min
+		customGu := api.Group("/custom-gu")
+		customGu.Use(middleware.AuthRequired())
+		customGu.Use(middleware.RequireOnboarded())
+		customGu.Use(middleware.RateLimitByPlayer(20, time.Minute))
+		{
+			customGu.GET("/state", handlers.GetCustomGuState)
+			customGu.POST("/extract", handlers.ExtractCustomGuFragments)
+			customGu.POST("/preview", handlers.PreviewCustomGu)
+			customGu.POST("/create", handlers.CreateCustomGu)
+			customGu.POST("/unlock-recipe", handlers.UnlockCustomGuRecipe)
+		}
+
 		// Scouting & Divination — group: 60/min, per player: 30/min
 		scouting := api.Group("/scouting")
 		scouting.Use(middleware.AuthRequired())

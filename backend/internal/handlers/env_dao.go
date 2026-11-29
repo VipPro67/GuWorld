@@ -288,16 +288,16 @@ func RefineRegionEnvDao(c *gin.Context) {
 	masteries := make(map[string]int)
 	_ = json.Unmarshal([]byte(masteriesRaw), &masteries)
 	if cleanPath == "" {
-		// Pick highest Level 4 path
+		// Pick highest Level 8 path (Vô Thượng Đại Tông Sư)
 		for p, pts := range masteries {
-			if gamefx.PathMasteryLevel(pts) >= 4 {
+			if gamefx.PathMasteryLevel(pts) >= 8 {
 				cleanPath = gamefx.CleanPath(p)
 				break
 			}
 		}
 	}
-	if cleanPath == "" || gamefx.PathMasteryLevel(masteries[cleanPath]) < 4 {
-		httperr.Respond(c, httperr.Forbidden("Cần đạt cảnh giới Vô Thượng Đại Tông Sư (Cấp 4) ở lưu phái này để luyện hóa"))
+	if cleanPath == "" || gamefx.PathMasteryLevel(masteries[cleanPath]) < 8 {
+		httperr.Respond(c, httperr.Forbidden("Cần đạt cảnh giới Vô Thượng Đại Tông Sư (Cấp 8) ở lưu phái này để luyện hóa"))
 		return
 	}
 

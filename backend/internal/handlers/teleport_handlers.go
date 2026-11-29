@@ -43,7 +43,7 @@ var teleportTemplates = map[string]models.TeleportTemplate{
 		Name:               "Đại Vực Truyền Tống Trận",
 		Description:        "Trận pháp trung cấp, dịch chuyển toàn bộ trong cùng một Đại Vực (cự ly 10.000 ô).",
 		MinRank:            4,
-		MinFormationRealm:  1,
+		MinFormationRealm:  2,
 		BaseSuccessRate:    60.0,
 		MaxRange:           10000,
 		IsCrossRegion:      false,
@@ -58,7 +58,7 @@ var teleportTemplates = map[string]models.TeleportTemplate{
 		Name:               "Ngũ Vực Tiên Cấp Truyền Tống Trận",
 		Description:        "Tiên cấp trận pháp kỳ quan, cho phép dịch chuyển tự do xuyên qua các Đại Vực trong Ngũ Vực.",
 		MinRank:            6,
-		MinFormationRealm:  2,
+		MinFormationRealm:  4,
 		BaseSuccessRate:    45.0,
 		MaxRange:           999999,
 		IsCrossRegion:      true,
@@ -73,15 +73,23 @@ var teleportTemplates = map[string]models.TeleportTemplate{
 func getFormationRealmVN(level int) string {
 	switch level {
 	case 1:
-		return "Đại Sư"
+		return "Chuẩn Đại Sư"
 	case 2:
-		return "Tông Sư"
+		return "Đại Sư"
 	case 3:
-		return "Đại Tông Sư"
+		return "Chuẩn Tông Sư"
 	case 4:
+		return "Tông Sư"
+	case 5:
+		return "Chuẩn Đại Tông Sư"
+	case 6:
+		return "Đại Tông Sư"
+	case 7:
+		return "Chuẩn Vô Thượng"
+	case 8:
 		return "Vô Thượng Đại Tông Sư"
 	default:
-		return "Nhập Môn"
+		return "Phàm nhân (Phổ thông)"
 	}
 }
 
@@ -110,7 +118,7 @@ func calculateBuildStats(player *models.Player, tpl models.TeleportTemplate) (su
 	levelNameVN = lvlNameVN
 
 	// 1. Success Rate
-	masteryBonus := float64(level) * 15.0 // 0, 15, 30, 45, 60
+	masteryBonus := float64(level) * 7.5 // 0..60 across levels 0..8
 	rankDiff := player.Rank - tpl.MinRank
 	rankBonus := 0.0
 	if rankDiff > 0 {
@@ -127,7 +135,7 @@ func calculateBuildStats(player *models.Player, tpl models.TeleportTemplate) (su
 	}
 
 	// 2. Cost discount
-	discountPercent = float64(level) * 15.0 // 0%, 15%, 30%, 45%, 60%
+	discountPercent = float64(level) * 7.5 // 0%..60% across levels 0..8
 	discountFactor := 1.0 - (discountPercent / 100.0)
 	costNT = math.Round(tpl.CostPrimevalStones * discountFactor)
 	costTT = math.Round(tpl.CostImmortalStones * discountFactor)
@@ -1294,7 +1302,7 @@ func RepairTeleportArray(c *gin.Context) {
 	}
 
 	_, level, _, levelNameVN, _ := getFormationStats(&player)
-	discountPercent := math.Min(50.0, float64(level)*12.5) // 0%, 12.5%, 25%, 37.5%, 50%
+	discountPercent := math.Min(50.0, float64(level)*6.25) // 0%..50% across levels 0..8
 	discountFactor := 1.0 - (discountPercent / 100.0)
 
 	costPerPoint := 50.0

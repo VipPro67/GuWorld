@@ -72,7 +72,7 @@ export type UiPreferences = {
   menuColor: MenuColorConfig;
 };
 
-export const APERTURE_NOTICE_VERSION = "public-apertures-v1";
+export const APERTURE_NOTICE_VERSION = "custom-gu-v1";
 
 export const UI_PREFERENCES_KEY = "gu_ui_prefs_v1";
 export const UI_PREFERENCES_EVENT = "gu_ui_prefs_updated";

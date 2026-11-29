@@ -39,6 +39,7 @@ import { createCombatSlice, type CombatSlice } from "@/store/slices/combatSlice"
 import { createTeleportSlice, type TeleportSlice } from "@/store/slices/teleportSlice";
 import { createScoutingSlice, type ScoutingSlice } from "@/store/slices/scoutingSlice";
 import { createKillerMovesSlice, type KillerMovesSlice } from "@/store/slices/killerMovesSlice";
+import { createCustomGuSlice, type CustomGuSlice } from "@/store/slices/customGuSlice";
 import { createWorldSlice, type WorldSlice } from "@/store/slices/worldSlice";
 import { createGuHouseSlice, type GuHouseSlice, type GuHouseRecord, type GuHouseDraft, type GuHouseCombatProfile } from "@/store/slices/guHouseSlice";
 export type { GuHouseRecord, GuHouseDraft, GuHouseCombatProfile };
@@ -1301,7 +1302,7 @@ export interface Region {
   monster_count?: number;
 }
 
-interface GameState extends NotificationsSlice, PartySlice, ChatSlice, ArenaSlice, MartialArenaSlice, FeedbackSlice, BettingSlice, GachaSlice, AchievementsSlice, PetsSlice, InstanceSlice, DreamRealmSlice, SpatialRealmSlice, MarketplaceSlice, SectSlice, ApertureSlice, TradeSlice, InventorySlice, WorldSlice, GuHouseSlice, CombatSlice, CultivationSlice, ProfileSlice, AuthSlice, ReferralsSlice, MiscSlice, TeleportSlice, ScoutingSlice, KillerMovesSlice, RefineSessionSlice {
+interface GameState extends NotificationsSlice, PartySlice, ChatSlice, ArenaSlice, MartialArenaSlice, FeedbackSlice, BettingSlice, GachaSlice, AchievementsSlice, PetsSlice, InstanceSlice, DreamRealmSlice, SpatialRealmSlice, MarketplaceSlice, SectSlice, ApertureSlice, TradeSlice, InventorySlice, WorldSlice, GuHouseSlice, CombatSlice, CultivationSlice, ProfileSlice, AuthSlice, ReferralsSlice, MiscSlice, TeleportSlice, ScoutingSlice, KillerMovesSlice, RefineSessionSlice, CustomGuSlice {
   player: Player | null;
   playerStateRevision: number | null;
   combatSessionEvent: { session_id: string; revision: number; status: string; pending_actor?: string } | null;
@@ -1859,6 +1860,7 @@ export const useGameStore = create<GameState>((set, get) => {
   ...createTeleportSlice(set as ApiResponseData, get as ApiResponseData, {} as ApiResponseData),
   ...createScoutingSlice(set as ApiResponseData, get as ApiResponseData, {} as ApiResponseData),
   ...createKillerMovesSlice(set as ApiResponseData, get as ApiResponseData, {} as ApiResponseData),
+  ...createCustomGuSlice(set as ApiResponseData, get as ApiResponseData, {} as ApiResponseData),
   applyInventoryFromResponse,
   player: null,
   playerStateRevision: null,

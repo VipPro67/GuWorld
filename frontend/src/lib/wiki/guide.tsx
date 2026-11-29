@@ -43,7 +43,7 @@ export const guidePages: WikiPage[] = [
             <div className="p-4 rounded-xl bg-[var(--bg-card)] border border-[var(--border)] space-y-2 text-xs">
               <h4 className="font-bold text-indigo-300">Cảnh Giới Lưu Phái (Attainment / Chân Ý)</h4>
               <p className="text-[var(--text-muted)] leading-relaxed">
-                Độ hiểu biết về quy luật thế giới. Chia làm 5 cảnh giới: <strong>Phàm Thai (Ordinary)</strong> ➔ <strong>Đại Sư (Master)</strong> ➔ <strong>Tông Sư (Grandmaster)</strong> ➔ <strong>Đại Tông Sư (Great Grandmaster)</strong> ➔ <strong>Vô Thượng Đại Tông Sư (Supreme Grandmaster)</strong>. Chân Ý của một lưu phái điều hòa xung đột cho hành động dùng đúng lưu phái đó: từ 10% ở Đại Sư đến 100% ở Vô Thượng. Nó không tự bảo vệ các lưu phái khác.
+                Độ hiểu biết về quy luật thế giới. Chia làm 9 cảnh giới: <strong>Phàm nhân (Phổ thông)</strong> ➔ <strong>Chuẩn Đại Sư</strong> ➔ <strong>Đại Sư</strong> ➔ <strong>Chuẩn Tông Sư</strong> ➔ <strong>Tông Sư</strong> ➔ <strong>Chuẩn Đại Tông Sư</strong> ➔ <strong>Đại Tông Sư</strong> ➔ <strong>Chuẩn Vô Thượng</strong> ➔ <strong>Vô Thượng Đại Tông Sư</strong>. Chân Ý của một lưu phái điều hòa xung đột cho hành động dùng đúng lưu phái đó: từ 5% ở Chuẩn Đại Sư, 10% ở Đại Sư đến 100% ở Vô Thượng Đại Tông Sư. Nó không tự bảo vệ các lưu phái khác.
               </p>
             </div>
 

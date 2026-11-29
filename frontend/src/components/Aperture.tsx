@@ -1301,21 +1301,29 @@ export const Aperture: React.FC<ApertureProps> = ({
                         <div className="flex justify-between items-center">
                           <span className="text-zinc-300 font-mono text-xs font-bold capitalize">{translatePath(path)}</span>
                           <span className={`px-2 py-0.5 rounded text-[9px] font-bold font-mono ${level === "Supreme Grandmaster" ? "bg-purple-950/50 text-purple-300 border border-purple-800/40" :
-                            level === "Great Grandmaster" ? "bg-red-950/50 text-red-300 border border-red-800/40" :
-                              level === "Grandmaster" ? "bg-amber-950/50 text-amber-300 border border-amber-800/40" :
-                                level === "Master" ? "bg-blue-950/50 text-blue-300 border border-blue-800/40" :
-                                  "bg-zinc-800/50 text-zinc-400 border border-zinc-700/40"
+                            level === "Quasi-Supreme Grandmaster" ? "bg-fuchsia-950/50 text-fuchsia-300 border border-fuchsia-800/40" :
+                              level === "Great Grandmaster" ? "bg-red-950/50 text-red-300 border border-red-800/40" :
+                                level === "Quasi-Great Grandmaster" ? "bg-orange-950/50 text-orange-300 border border-orange-800/40" :
+                                  level === "Grandmaster" ? "bg-amber-950/50 text-amber-300 border border-amber-800/40" :
+                                    level === "Quasi-Grandmaster" ? "bg-yellow-950/50 text-yellow-300 border border-yellow-800/40" :
+                                      level === "Master" ? "bg-blue-950/50 text-blue-300 border border-blue-800/40" :
+                                        level === "Quasi-Master" ? "bg-sky-950/50 text-sky-300 border border-sky-800/40" :
+                                          "bg-zinc-800/50 text-zinc-400 border border-zinc-700/40"
                             }`}>
                             {translateMastery(level)}
                           </span>
                         </div>
                         <div className="text-[10px] text-zinc-500 leading-normal">
                           <span className="text-zinc-400 font-mono">{points} điểm</span>
-                          {level === "Master" && " — Trực giác chiến đấu hệ, nhận +10% hiệu quả kỹ năng."}
-                          {level === "Grandmaster" && " — Bỏ qua hình phạt giảm 30% sức mạnh khi sử dụng Cổ trùng hệ này."}
-                          {level === "Great Grandmaster" && " — Cộng hưởng Thiên Địa Đạo Ngân, +50% hiệu ứng tại map cùng hệ."}
-                          {level === "Supreme Grandmaster" && " — Cảnh giới Vô Thượng tối cao, kiểm soát tuyệt đối đại đạo."}
-                          {level === "Ordinary" && " — Đạt hiểu biết phổ thông cơ bản về đạo pháp."}
+                          {level === "Ordinary" && " — Chỉ nắm bắt bề ngoài và cách vận dụng cơ bản của cổ trùng."}
+                          {level === "Quasi-Master" && " — Chạm ngưỡng cửa bản chất lưu phái, sáng tạo sát chiêu/cổ phương vượt trội."}
+                          {level === "Master" && " — Chạm tới trực giác lưu phái, phán đoán bản chất chiêu thức, +10% hiệu quả."}
+                          {level === "Quasi-Grandmaster" && " — Lĩnh ngộ sâu sắc, thấy mối liên hệ giữa các lưu phái, chuẩn bị bước nhảy vọt."}
+                          {level === "Grandmaster" && " — Dùng lưu phái này mô phỏng lưu phái khác, giảm xung đột Đạo Ngân."}
+                          {level === "Quasi-Great Grandmaster" && " — Hiểu biết gần chạm quy luật thiên địa, chỉ thiếu một bước hòa vào tự nhiên."}
+                          {level === "Great Grandmaster" && " — Điều động đạo ngân tự nhiên trong thiên địa để bố trận, thi triển sát chiêu."}
+                          {level === "Quasi-Supreme Grandmaster" && " — Nắm giữ gần như toàn bộ tri thức cổ chí kim của lưu phái."}
+                          {level === "Supreme Grandmaster" && " — Đứng ngang hàng thiên địa, nắm giữ toàn bộ tri thức từ xưa đến nay của lưu phái."}
                         </div>
                       </div>
                     );
@@ -2169,7 +2177,7 @@ function AscensionRitual() {
     const spec = guSpecFor(g.gu_id, g.rank);
     if (!spec) return false;
     const paths: string[] = Array.isArray(spec.path) ? spec.path : [spec.path];
-    return paths.some((p) => masteryLevelForPoints(player.path_masteries?.[translateMasteryPathKey(p)] ?? 0) >= 1);
+    return paths.some((p) => masteryLevelForPoints(player.path_masteries?.[translateMasteryPathKey(p)] ?? 0) >= 2);
   });
 
   const temperStage = session?.temper_stage ?? 0;
@@ -2566,10 +2574,14 @@ function BlessedLandControls() {
                         <span className="text-[10px] font-mono text-zinc-500">({pts})</span>
                       </div>
                       <span className={`px-2 py-0.5 rounded text-[10px] font-semibold font-mono ${level === "Supreme Grandmaster" ? "bg-purple-950/50 text-purple-300 border border-purple-800/40" :
-                        level === "Great Grandmaster" ? "bg-red-950/50 text-red-300 border border-red-800/40" :
-                          level === "Grandmaster" ? "bg-amber-950/50 text-amber-300 border border-amber-800/40" :
-                            level === "Master" ? "bg-blue-950/50 text-blue-300 border border-blue-800/40" :
-                              "bg-zinc-800/50 text-zinc-400 border border-zinc-700/40"
+                        level === "Quasi-Supreme Grandmaster" ? "bg-fuchsia-950/50 text-fuchsia-300 border border-fuchsia-800/40" :
+                          level === "Great Grandmaster" ? "bg-red-950/50 text-red-300 border border-red-800/40" :
+                            level === "Quasi-Great Grandmaster" ? "bg-orange-950/50 text-orange-300 border border-orange-800/40" :
+                              level === "Grandmaster" ? "bg-amber-950/50 text-amber-300 border border-amber-800/40" :
+                                level === "Quasi-Grandmaster" ? "bg-yellow-950/50 text-yellow-300 border border-yellow-800/40" :
+                                  level === "Master" ? "bg-blue-950/50 text-blue-300 border border-blue-800/40" :
+                                    level === "Quasi-Master" ? "bg-sky-950/50 text-sky-300 border border-sky-800/40" :
+                                      "bg-zinc-800/50 text-zinc-400 border border-zinc-700/40"
                         }`}>
                         {translateMastery(level)}
                       </span>

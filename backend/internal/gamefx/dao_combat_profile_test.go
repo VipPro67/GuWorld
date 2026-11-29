@@ -196,9 +196,9 @@ func TestBuildDaoCombatProfile_KillPath(t *testing.T) {
 }
 
 func TestMultiPathConflictMath(t *testing.T) {
-	// RealmControlForLevel(4) must fully neutralise conflict.
-	if got := RealmControlForLevel(4); got != 1.00 {
-		t.Fatalf("RealmControlForLevel(4) = %v, want 1.00", got)
+	// RealmControlForLevel(8) must fully neutralise conflict.
+	if got := RealmControlForLevel(8); got != 1.00 {
+		t.Fatalf("RealmControlForLevel(8) = %v, want 1.00", got)
 	}
 
 	// F_Multi grows with irreconcilable paths and low purity.

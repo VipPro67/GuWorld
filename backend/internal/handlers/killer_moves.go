@@ -516,7 +516,7 @@ func calculateKillerMoveDraft(tx *sql.Tx, playerID uuid.UUID, req killerMoveDraf
 	scale := 1.0
 	_ = unscalableLoad
 	masteryBonus := math.Min(0.15, float64(masteryXP)/1000*0.15)
-	success := 0.55 + float64(pathMasteryLevel)*0.035 + (harmony-0.6)*0.18 + masteryBonus - (complexity-1)*0.15
+	success := 0.55 + float64(pathMasteryLevel)*0.0175 + (harmony-0.6)*0.18 + masteryBonus - (complexity-1)*0.15
 	if success < 0.10 {
 		success = 0.10
 	}

@@ -13,13 +13,13 @@ const (
 	// ConceiveAccuracyMax is the ceiling for accuracy rate (88% - 12% uncertainty).
 	ConceiveAccuracyMax = 0.88
 
-	// ConceiveRealmPositiveStep is bonus accuracy per realm level above required (+8%).
-	ConceiveRealmPositiveStep = 0.08
-	// ConceiveRealmNegativeStep is penalty per realm level below required (-20%).
-	ConceiveRealmNegativeStep = 0.20
+	// ConceiveRealmPositiveStep is bonus accuracy per realm level above required (+4%).
+	ConceiveRealmPositiveStep = 0.04
+	// ConceiveRealmNegativeStep is penalty per realm level below required (-10%).
+	ConceiveRealmNegativeStep = 0.10
 
-	// ConceiveWisdomStep is bonus per wisdom realm level (+4%).
-	ConceiveWisdomStep = 0.04
+	// ConceiveWisdomStep is bonus per wisdom realm level (+2%).
+	ConceiveWisdomStep = 0.02
 	// ConceiveDaoMarkFactor scales wisdom dao marks bonus.
 	ConceiveDaoMarkFactor = 0.004
 	// ConceiveDaoMarkCap caps dao mark bonus at +8%.
@@ -74,20 +74,20 @@ var ConceiveImmortalStoneCosts = [10]float64{
 }
 
 // RequiredAttainmentRealm returns the benchmark realm level required for a Gu rank.
-// Rank 1-2: Ordinary (0), Rank 3-4: Master (1), Rank 5-6: Grandmaster (2),
-// Rank 7-8: Great Grandmaster (3), Rank 9: Supreme Grandmaster (4).
+// Rank 1-2: Ordinary (0), Rank 3-4: Master (2), Rank 5-6: Grandmaster (4),
+// Rank 7-8: Great Grandmaster (6), Rank 9: Supreme Grandmaster (8).
 func RequiredAttainmentRealm(rank int) int {
 	switch {
 	case rank <= 2:
 		return 0
 	case rank <= 4:
-		return 1
-	case rank <= 6:
 		return 2
-	case rank <= 8:
-		return 3
-	default:
+	case rank <= 6:
 		return 4
+	case rank <= 8:
+		return 6
+	default:
+		return 8
 	}
 }
 

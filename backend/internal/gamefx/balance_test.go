@@ -66,11 +66,15 @@ func TestRefinementMasteryBonus(t *testing.T) {
 		want  float64
 	}{
 		{0, 0.0},
-		{1, 0.05},
-		{2, 0.10},
-		{3, 0.18},
-		{4, 0.25},
-		{5, 0.25},
+		{1, 0.03},
+		{2, 0.06},
+		{3, 0.09},
+		{4, 0.13},
+		{5, 0.17},
+		{6, 0.22},
+		{7, 0.26},
+		{8, 0.30},
+		{9, 0.30},
 	}
 
 	for _, tt := range tests {
@@ -87,10 +91,14 @@ func TestTargetPathMasteryBonus(t *testing.T) {
 		want  float64
 	}{
 		{0, 0.0},
-		{1, 0.02},
-		{2, 0.05},
-		{3, 0.08},
-		{4, 0.10},
+		{1, 0.01},
+		{2, 0.02},
+		{3, 0.035},
+		{4, 0.05},
+		{5, 0.065},
+		{6, 0.08},
+		{7, 0.09},
+		{8, 0.10},
 		{99, 0.10},
 	}
 
@@ -125,18 +133,29 @@ func TestRefinementImmortalPenalty(t *testing.T) {
 }
 
 func TestRefinementDaoBonus(t *testing.T) {
-	// Zero marks
-	if got := RefinementDaoBonus(0, 100, 1); got != 0.0 {
+	// Zero marks or zero mastery gives 0
+	if got := RefinementDaoBonus(0, 0.25, 1); got != 0.0 {
 		t.Errorf("RefinementDaoBonus(0, ...) = %v, want 0", got)
 	}
+	if got := RefinementDaoBonus(100000, 0.0, 9); got != 0.0 {
+		t.Errorf("RefinementDaoBonus(100000, 0.0, 9) = %v, want 0", got)
+	}
 
-	// 100 marks, 0 target path points, rank 1
-	// sqrt(100) = 10; masteryMultiplier = 1.0 + 0 = 1.0; rankScale = 1.0
-	// 0.00632 * 10 * 1.0 / 1.0 = 0.0632
-	got := RefinementDaoBonus(100, 0, 1)
-	want := 0.0632
-	if got != want {
-		t.Errorf("RefinementDaoBonus(100, 0, 1) = %v, want %v", got, want)
+	// Rank 1: softcap = 200. At 200 marks, daoRatio = 0.5 -> half of masteryBonus
+	gotR1 := RefinementDaoBonus(200, 0.10, 1)
+	if math.Abs(gotR1-0.05) > 1e-9 {
+		t.Errorf("RefinementDaoBonus(200, 0.10, 1) = %v, want 0.05", gotR1)
+	}
+
+	// Rank 9 with level 8 (Vô Thượng Đại Tông Sư) in both refinement (0.25) and target (0.10):
+	// retained mastery = (0.25 + 0.10) * 0.80 = 0.28
+	// With 5,000,000 Dao Marks (softcap 1,000,000 -> 5/6): daoBonus = 0.28 * 5/6 = 0.2333...
+	// Combined mastery + dao = 0.28 + 0.2333 = 0.5133 (within 50-60% target!)
+	retained := (RefinementMasteryBonus(8) + TargetPathMasteryBonus(8)) * RefinementMasteryRetention(9)
+	daoR9 := RefinementDaoBonus(5000000, retained, 9)
+	combined := retained + daoR9
+	if combined < 0.50 || combined > 0.60 {
+		t.Errorf("Rank 9 level 8 + 5M dao combined = %v, want in [0.50, 0.60]", combined)
 	}
 }
 
@@ -147,24 +166,24 @@ func TestCalculateRefinementPathGain(t *testing.T) {
 		want            int
 	}{
 		{targetRank: 1, refinementRealm: 0, want: 2},
-		{targetRank: 1, refinementRealm: 1, want: 2},
-		{targetRank: 2, refinementRealm: 1, want: 4},
-		{targetRank: 6, refinementRealm: 1, want: 400},
-		{targetRank: 1, refinementRealm: 2, want: 0},
-		{targetRank: 2, refinementRealm: 2, want: 3},
-		{targetRank: 3, refinementRealm: 2, want: 9},
-		{targetRank: 5, refinementRealm: 2, want: 60},
-		{targetRank: 6, refinementRealm: 2, want: 300},
-		{targetRank: 1, refinementRealm: 3, want: 0},
-		{targetRank: 2, refinementRealm: 3, want: 0},
-		{targetRank: 3, refinementRealm: 3, want: 0},
-		{targetRank: 4, refinementRealm: 3, want: 0},
-		{targetRank: 5, refinementRealm: 3, want: 40},
-		{targetRank: 6, refinementRealm: 3, want: 200},
-		{targetRank: 4, refinementRealm: 4, want: 0},
-		{targetRank: 5, refinementRealm: 4, want: 0},
-		{targetRank: 6, refinementRealm: 4, want: 100},
-		{targetRank: 9, refinementRealm: 4, want: 10000},
+		{targetRank: 1, refinementRealm: 2, want: 2},
+		{targetRank: 2, refinementRealm: 2, want: 4},
+		{targetRank: 6, refinementRealm: 2, want: 400},
+		{targetRank: 1, refinementRealm: 4, want: 0},
+		{targetRank: 2, refinementRealm: 4, want: 3},
+		{targetRank: 3, refinementRealm: 4, want: 9},
+		{targetRank: 5, refinementRealm: 4, want: 60},
+		{targetRank: 6, refinementRealm: 4, want: 300},
+		{targetRank: 1, refinementRealm: 6, want: 0},
+		{targetRank: 2, refinementRealm: 6, want: 0},
+		{targetRank: 3, refinementRealm: 6, want: 0},
+		{targetRank: 4, refinementRealm: 6, want: 0},
+		{targetRank: 5, refinementRealm: 6, want: 40},
+		{targetRank: 6, refinementRealm: 6, want: 200},
+		{targetRank: 4, refinementRealm: 8, want: 0},
+		{targetRank: 5, refinementRealm: 8, want: 0},
+		{targetRank: 6, refinementRealm: 8, want: 100},
+		{targetRank: 9, refinementRealm: 8, want: 10000},
 	}
 
 	for _, tt := range tests {
@@ -185,12 +204,12 @@ func TestPathMasteryGuUseBaseGain(t *testing.T) {
 }
 
 func TestDeductionRealmMultiplier(t *testing.T) {
-	// wisdom=2, refine=1, target=3
-	// 1 + 2*3.0 + 1*2.0 + 3*1.0 = 1 + 6 + 2 + 3 = 12.0
-	got := DeductionRealmMultiplier(2, 1, 3)
+	// wisdom=4 (Tông Sư), refine=2 (Đại Sư), target=6 (Đại Tông Sư)
+	// 1 + 4*1.5 + 2*1.0 + 6*0.5 = 1 + 6 + 2 + 3 = 12.0
+	got := DeductionRealmMultiplier(4, 2, 6)
 	want := 12.0
 	if got != want {
-		t.Errorf("DeductionRealmMultiplier(2, 1, 3) = %v, want %v", got, want)
+		t.Errorf("DeductionRealmMultiplier(4, 2, 6) = %v, want %v", got, want)
 	}
 }
 

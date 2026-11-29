@@ -360,7 +360,7 @@ export const gameplayPages: WikiPage[] = [
           <ul className="list-disc list-inside space-y-1.5">
             <li>
               <strong className="text-purple-300">① Cảnh giới lưu phái (Trí đạo) — trụ số một.</strong> Mỗi bậc cộng thẳng vào điểm, không phụ thuộc tu vi:
-              {" "}<strong>Phàm +0 · Đại Sư +50 · Tông Sư +140 · Đại Tông Sư +280 · Vô Thượng +470</strong>, cộng thêm một hệ số nhân nhẹ ×1.00 → ×1.30.
+              {" "}<strong>Phàm +0 · Chuẩn Đại Sư +25 · Đại Sư +50 · Chuẩn Tông Sư +95 · Tông Sư +140 · Chuẩn Đại Tông Sư +210 · Đại Tông Sư +280 · Chuẩn Vô Thượng +375 · Vô Thượng +470</strong>, cộng thêm một hệ số nhân nhẹ ×1.00 → ×1.30.
               Đây là con đường <strong>đáng đầu tư nhất</strong>: mỗi bậc lên đều đáng hơn cả trăm điểm, và không bị tu vi thấp kéo lùi.
             </li>
             <li>

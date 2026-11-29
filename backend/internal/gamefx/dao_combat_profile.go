@@ -244,43 +244,57 @@ func DaoAmplification(marks int64) float64 {
 // resistance (đạo kháng tự nhiên), or chaotic tribulation.
 const DaoConflictTotalFloor int64 = 10000
 
-// RealmControlForLevel returns the conflict reduction percentage for an attainment level (0 to 4).
+// RealmControlForLevel returns the conflict reduction percentage for an attainment level (0 to 8).
 //
-// Level 0 (Ordinary):            0%
-// Level 1 (Master):             10%
-// Level 2 (Grandmaster):        25%
-// Level 3 (Great Grandmaster):  45%
-// Level 4 (Supreme Grandmaster): 100% (hoá giải tuyệt đối cục bộ)
+// Level 0 (Ordinary / Phàm nhân (Phổ thông)):  0%
+// Level 1 (Quasi-Master / Chuẩn Đại Sư):       5%
+// Level 2 (Master / Đại Sư):                   10%
+// Level 3 (Quasi-Grandmaster / Chuẩn Tông Sư): 17%
+// Level 4 (Grandmaster / Tông Sư):             25%
+// Level 5 (Quasi-Great Grandmaster / Chuẩn Đại Tông Sư): 35%
+// Level 6 (Great Grandmaster / Đại Tông Sư):   45%
+// Level 7 (Quasi-Supreme / Chuẩn Vô Thượng):   65%
+// Level 8 (Supreme Grandmaster / Vô Thượng Đại Tông Sư): 100% (hoá giải tuyệt đối cục bộ)
 func RealmControlForLevel(level int) float64 {
 	switch level {
 	case 1:
-		return 0.10
+		return 0.05
 	case 2:
-		return 0.25
+		return 0.10
 	case 3:
-		return 0.45
+		return 0.17
 	case 4:
+		return 0.25
+	case 5:
+		return 0.35
+	case 6:
+		return 0.45
+	case 7:
+		return 0.65
+	case 8:
 		return 1.00 // Vô Thượng Đại Tông Sư: hoá giải 100% xung đột cục bộ
 	}
 	return 0.0
 }
 
-// RealmEfficiencyForLevel returns the Dao Mark usage efficiency multiplier for an attainment level (0 to 4).
-//
-// Level 0: 1.00
-// Level 1: 1.05
-// Level 2: 1.12
-// Level 3: 1.25
-// Level 4: 1.45
+// RealmEfficiencyForLevel returns the Dao Mark usage efficiency multiplier for an attainment level (0 to 8).
 func RealmEfficiencyForLevel(level int) float64 {
 	switch level {
 	case 1:
-		return 1.05
+		return 1.02
 	case 2:
-		return 1.12
+		return 1.05
 	case 3:
-		return 1.25
+		return 1.08
 	case 4:
+		return 1.12
+	case 5:
+		return 1.18
+	case 6:
+		return 1.25
+	case 7:
+		return 1.35
+	case 8:
 		return 1.45
 	}
 	return 1.00
@@ -288,7 +302,7 @@ func RealmEfficiencyForLevel(level int) float64 {
 
 // effectivePathCount computes N_eff (spec §4.2) for a casting path p given the
 // active foreign marks and p's attainment level. Compatibility pairs contribute
-// 2*(1-comp), halved for well-matched paths once the caster reaches Tông Sư (L2+).
+// 2*(1-comp), halved for well-matched paths once the caster reaches Tông Sư (L4+).
 func effectivePathCount(p string, active map[string]int64, level int) float64 {
 	nEff := 1.0
 	for q, amt := range active {
@@ -297,7 +311,7 @@ func effectivePathCount(p string, active map[string]int64, level int) float64 {
 		}
 		comp := getCanonicalCompatibility(p, q)
 		discount := 1.0
-		if level >= 2 && comp >= 0.90 {
+		if level >= 4 && comp >= 0.90 {
 			discount = 0.50
 		}
 		nEff += 2.0 * (1.0 - comp) * discount

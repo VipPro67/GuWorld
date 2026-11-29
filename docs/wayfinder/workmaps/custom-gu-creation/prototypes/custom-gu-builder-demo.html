@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PROTOTYPE — Trình Thiết Kế Cổ Tự Sáng Tạo (Custom Gu Builder)</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --card: #131722;
+      --card-2: #191f2e;
+      --border: #283148;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --accent: #f59e0b;
+      --emerald: #10b981;
+      --rose: #f43f5e;
+      --indigo: #6366f1;
+      --cyan: #06b6d4;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.5;
+    }
+    header {
+      padding: 14px 24px; border-bottom: 1px solid var(--border);
+      background: #0f131d; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    }
+    .badge {
+      font-size: 11px; padding: 3px 8px; border-radius: 6px; font-weight: 700;
+      background: rgba(245, 158, 11, 0.15); color: var(--accent); border: 1px solid rgba(245, 158, 11, 0.4);
+    }
+    .tabs { display: flex; gap: 8px; padding: 12px 24px; background: #0e111a; border-bottom: 1px solid var(--border); }
+    .tab-btn {
+      padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--card); color: var(--muted); cursor: pointer; font-weight: 600; font-size: 13px;
+    }
+    .tab-btn.active { background: var(--indigo); color: #fff; border-color: var(--indigo); }
+    main { max-width: 1200px; margin: 0 auto; padding: 20px 24px; }
+    .grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    }
+    h2 { margin: 0 0 12px; font-size: 15px; color: #f8fafc; display: flex; align-items: center; gap: 8px; }
+    h3 { margin: 14px 0 8px; font-size: 13px; color: var(--cyan); text-transform: uppercase; letter-spacing: .04em; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    input, select {
+      width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--card-2); color: var(--text); font-size: 13px;
+    }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    .btn {
+      padding: 8px 14px; border-radius: 8px; border: 1px solid transparent; cursor: pointer;
+      font-weight: 600; font-size: 13px; background: var(--indigo); color: #fff;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-amber { background: var(--accent); color: #111827; }
+    .btn-danger { background: rgba(244, 63, 94, 0.15); color: var(--rose); border-color: rgba(244, 63, 94, 0.4); }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+    .meter-wrap { background: #0a0d14; border: 1px solid var(--border); border-radius: 999px; height: 14px; overflow: hidden; margin: 8px 0; }
+    .meter-fill { height: 100%; transition: width .2s, background .2s; }
+    .chip {
+      display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 600;
+      background: var(--card-2); border: 1px solid var(--border); margin: 2px;
+    }
+    .chip-ok { border-color: rgba(16,185,129,0.5); color: var(--emerald); }
+    .chip-bad { border-color: rgba(244,63,94,0.5); color: var(--rose); }
+    .op-card {
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 10px;
+    }
+    .stat-line { display: flex; justify-content: space-between; font-size: 13px; padding: 5px 0; border-bottom: 1px dashed rgba(255,255,255,0.06); }
+    .log {
+      margin-top: 12px; padding: 10px; border-radius: 8px; background: #0a0d14; border: 1px solid var(--border);
+      font-family: ui-monospace, monospace; font-size: 12px; color: #cbd5e1; white-space: pre-wrap;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <span class="badge">PROTOTYPE — THROWAWAY</span>
+      <strong style="margin-left: 10px; font-size: 15px;">Cổ Tự Sáng Tạo (Custom Gu Builder)</strong>
+    </div>
+    <div style="font-size: 12px; color: var(--muted);">
+      Tu vi: <strong style="color: var(--accent);">Lục Chuyển (Rank 6)</strong> ·
+      Niệm Lực: <strong id="hud-thought" style="color: var(--cyan);">1,500</strong> ·
+      Tiên Thạch: <strong id="hud-stones" style="color: var(--emerald);">400</strong> ·
+      Hỏa Đạo: <strong style="color: #fb7185;">Chuẩn Đại Tông Sư (Cấp 5)</strong>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('builder', this)">1. Thiết Kế Cổ Tự Sáng Tạo</button>
+    <button class="tab-btn" onclick="switchTab('extract', this)">2. Nghiền Cổ Mẫu &amp; Thư Viện Mảnh</button>
+    <button class="tab-btn" onclick="switchTab('catalog', this)">3. Kho Cổ Tự Sáng Tạo Chung</button>
+  </div>
+
+  <main>
+    <!-- TAB 1: BUILDER -->
+    <section id="tab-builder" class="grid">
+      <div class="panel">
+        <h2>Thông Tin &amp; Cấu Trúc Effect (Block v2)</h2>
+        <div class="row-3">
+          <div>
+            <label>Tên Cổ Tự Sáng Tạo</label>
+            <input id="gu-name" value="Phần Thiên Hỏa Liên Cổ" oninput="render()" />
+          </div>
+          <div>
+            <label>Lưu Phái Chính</label>
+            <select id="gu-path" onchange="render()">
+              <option value="fire">Hỏa Đạo (Cấp 5 - Chuẩn Đại Tông Sư)</option>
+              <option value="sword">Kiếm Đạo (Cấp 2 - Đại Sư)</option>
+              <option value="ice">Băng Đạo (Cấp 0 - Phàm nhân)</option>
+            </select>
+          </div>
+          <div>
+            <label>Rank Mục Tiêu</label>
+            <select id="gu-rank" onchange="render()">
+              <option value="1">Nhất Chuyển (Rank 1 - Cần Đại Sư)</option>
+              <option value="3">Tam Chuyển (Rank 3 - Cần Chuẩn Tông Sư)</option>
+              <option value="5">Ngũ Chuyển (Rank 5 - Cần Tông Sư)</option>
+              <option value="6" selected>Lục Chuyển (Rank 6 - Cần Chuẩn Đại Tông Sư)</option>
+              <option value="8">Bát Chuyển (Rank 8 - Cần Chuẩn Vô Thượng)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row-3">
+          <div>
+            <label>Trigger</label>
+            <select id="blk-trigger" onchange="render()">
+              <option value="ON_ACTION">ON_ACTION (Chủ động đánh)</option>
+              <option value="COMBAT_PASSIVE">COMBAT_PASSIVE (Nội tại trận ×1.5)</option>
+              <option value="ON_HIT">ON_HIT (Khi đánh trúng ×1.15)</option>
+              <option value="BEFORE_HIT">BEFORE_HIT (Trước khi trúng đòn ×1.15)</option>
+            </select>
+          </div>
+          <div>
+            <label>Target Selector</label>
+            <select id="blk-target" onchange="render()">
+              <option value="TARGET">TARGET (Đơn mục tiêu ×1.0)</option>
+              <option value="SELF">SELF (Bản thân ×1.0)</option>
+              <option value="ROW">ROW (Hàng ×1.5)</option>
+              <option value="ALL_ENEMIES">ALL_ENEMIES (Toàn địch ×2.2)</option>
+            </select>
+          </div>
+          <div>
+            <label>Condition (Giảm chi phí)</label>
+            <select id="blk-cond" onchange="render()">
+              <option value="0">Không điều kiện (×1.0)</option>
+              <option value="1">1 điều kiện: HP &lt; 50% (×0.85)</option>
+              <option value="2">2 điều kiện (×0.75)</option>
+            </select>
+          </div>
+        </div>
+
+        <h3>Operations đã lắp (<span id="op-count">0</span> / <span id="op-cap">5</span>)</h3>
+        <div id="ops-list"></div>
+
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
+          <button class="btn btn-sm" onclick="addOp('DAMAGE_FLAT')">+ DAMAGE (FLAT)</button>
+          <button class="btn btn-sm" onclick="addOp('DAMAGE_MULT')">+ DAMAGE (MULTIPLIER)</button>
+          <button class="btn btn-sm" onclick="addOp('SHIELD_PCT')">+ SHIELD (PERCENT)</button>
+          <button class="btn btn-sm" onclick="addOp('STATUS_BURN')">+ STATUS (BURN)</button>
+          <button class="btn btn-sm" onclick="addOp('DEF_PEN')">+ DEFENSE_PENETRATION (R6+)</button>
+          <button class="btn btn-sm" onclick="addOp('HP_COST')">+ HP_COST (Giảm tải)</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Ngân Sách Sức Mạnh &amp; Thông Số Suy Diễn</h2>
+        <div class="stat-line">
+          <span>Power Budget (Trần Rank)</span>
+          <strong id="pb-text">0 / 1,000,000</strong>
+        </div>
+        <div class="meter-wrap">
+          <div id="pb-bar" class="meter-fill" style="width: 0%; background: var(--emerald);"></div>
+        </div>
+        <div id="gate-alert" style="font-size: 12px; margin-bottom: 10px;"></div>
+
+        <h3>Thông số Tự Động Suy Diễn</h3>
+        <div class="stat-line"><span>Primary Role</span><strong id="out-role">—</strong></div>
+        <div class="stat-line"><span>Target Type</span><strong id="out-target">—</strong></div>
+        <div class="stat-line"><span>Base Mana Cost</span><strong id="out-mana">—</strong></div>
+        <div class="stat-line"><span>Cooldown</span><strong id="out-cd">—</strong></div>
+        <div class="stat-line"><span>Tỉ lệ thành công Bí Phương</span><strong id="out-rate">—</strong></div>
+
+        <h3>Nguyên Liệu Luyện Chế (Tự Sinh)</h3>
+        <div id="out-materials" style="font-size: 12px; color: var(--muted);"></div>
+
+        <h3>Chi Phí Thiết Kế (×1.5 Suy Diễn)</h3>
+        <div class="stat-line"><span>Tiêu hao thiết kế</span><strong id="out-cost">—</strong></div>
+        <div class="stat-line"><span>Xác suất thí nghiệm thành công</span><strong id="out-conceive-acc">—</strong></div>
+
+        <div style="margin-top: 14px; display: flex; gap: 10px;">
+          <button id="btn-create" class="btn btn-amber" style="flex: 1;" onclick="createCustomGu()">Sáng Tạo Bí Phương</button>
+        </div>
+        <div id="builder-log" class="log">Chỉnh sửa thông số bên trái để xem Ngân sách &amp; Bí Phương tự sinh...</div>
+      </div>
+    </section>
+
+    <!-- TAB 2: EXTRACT -->
+    <section id="tab-extract" class="grid hidden">
+      <div class="panel">
+        <h2>Nghiền Cổ Trùng Mẫu (Hy Sinh Cổ Thừa)</h2>
+        <p style="font-size: 12px; color: var(--muted); margin-top: 0;">
+          Chỉ trích xuất mảnh <code>block_v2</code> chiến đấu (tự động loại bỏ <code>GRANT_CAPABILITY</code>, <code>ON_CONSUME</code>, <code>UNIQUE</code>). Không áp dụng cho Bản Mệnh Cổ.
+        </p>
+        <div id="sample-gus"></div>
+      </div>
+      <div class="panel">
+        <h2>Thư Viện Mảnh Effect Đã Mở Khóa (Vĩnh Viễn)</h2>
+        <div id="unlocked-frags"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SHARED CATALOG -->
+    <section id="tab-catalog" class="panel hidden">
+      <h2>Kho Cổ Tự Sáng Tạo Toàn Server (<code>custom_gu_definitions</code>)</h2>
+      <p style="font-size: 12px; color: var(--muted); margin-top: 0;">
+        Tách biệt hoàn toàn khỏi <code>gu_dictionary</code> hệ thống. Tiên Cổ (Rank 6–9) giữ quy tắc duy nhất 1 con sống toàn server.
+      </p>
+      <div id="shared-catalog"></div>
+    </section>
+  </main>
+
+  <script>
+    const RANK_SCALE = {1:1, 2:2, 3:5, 4:20, 5:100, 6:10000, 7:1000000, 8:100000000, 9:10000000000};
+    const MAX_OPS = {1:2, 2:2, 3:3, 4:3, 5:4, 6:5, 7:5, 8:8, 9:8};
+    const PATH_REALM = { fire: 5, sword: 2, ice: 0 };
+    const REQ_REALM = { 1:2, 2:2, 3:3, 4:4, 5:4, 6:5, 7:6, 8:7, 9:8 };
+    const REALM_NAME = {0:'Phàm nhân',1:'Chuẩn Đại Sư',2:'Đại Sư',3:'Chuẩn Tông Sư',4:'Tông Sư',5:'Chuẩn Đại Tông Sư',6:'Đại Tông Sư',7:'Chuẩn Vô Thượng',8:'Vô Thượng Đại Tông Sư'};
+
+    let state = {
+      thought: 1500,
+      stones: 400,
+      playerRank: 6,
+      unlocked: ['DAMAGE_FLAT', 'DAMAGE_MULT', 'SHIELD_PCT', 'HP_COST'],
+      ops: [
+        { key: 'DAMAGE_MULT', op: 'DAMAGE', sub: 'MULTIPLIER', value: 1.6, turns: 1, minRank: 1, flatNoScale: false, baseCost: 0, weight: 100 },
+        { key: 'STATUS_BURN', op: 'STATUS', sub: 'BURN', value: 25, turns: 3, minRank: 1, flatNoScale: false, baseCost: 15, weight: 0.3 }
+      ],
+      sampleGus: [
+        { id: 'GU_FIRE_LOTUS_6', name: 'Hỏa Liên Tiên Cổ (R6)', rank: 6, frags: ['STATUS_BURN', 'DEF_PEN'], blocked: ['UNIQUE: FIRE_LOTUS_AURA'] },
+        { id: 'GU_BLOOD_SAC_4', name: 'Huyết Tế Cổ (R4)', rank: 4, frags: ['HP_COST', 'DAMAGE_FLAT'], blocked: ['ON_CONSUME: RESTORE_RESOURCE'] },
+        { id: 'GU_STORAGE_3', name: 'Trữ Vật Cổ (R3)', rank: 3, frags: [], blocked: ['GRANT_CAPABILITY: STORAGE'] }
+      ],
+      catalog: [
+        { id: 'CGU_8f2a1c', name: 'Xích Diễm Đoạn Hồn Cổ', rank: 6, path: 'fire', creator: 'Viêm Hoàng', mana: 240, cd: 2, role: 'ATTACK', loadPct: 82 }
+      ]
+    };
+
+    const OP_TEMPLATES = {
+      DAMAGE_FLAT: { key: 'DAMAGE_FLAT', op: 'DAMAGE', sub: 'FLAT', value: 180, turns: 1, minRank: 1, flatNoScale: true, baseCost: 0, weight: 1.0 },
+      DAMAGE_MULT: { key: 'DAMAGE_MULT', op: 'DAMAGE', sub: 'MULTIPLIER', value: 1.6, turns: 1, minRank: 1, flatNoScale: false, baseCost: 0, weight: 100 },
+      SHIELD_PCT:  { key: 'SHIELD_PCT',  op: 'SHIELD', sub: 'PERCENT', value: 20, turns: 1, minRank: 1, flatNoScale: false, baseCost: 0, weight: 0.9 },
+      STATUS_BURN: { key: 'STATUS_BURN', op: 'STATUS', sub: 'BURN', value: 25, turns: 3, minRank: 1, flatNoScale: false, baseCost: 15, weight: 0.3 },
+      DEF_PEN:     { key: 'DEF_PEN',     op: 'DEFENSE_PENETRATION', sub: '', value: 30, turns: 1, minRank: 6, flatNoScale: false, baseCost: 10, weight: 1.5 },
+      HP_COST:     { key: 'HP_COST',     op: 'HP_COST', sub: 'CURRENT_HP_PERCENT', value: 15, turns: 1, minRank: 1, flatNoScale: false, baseCost: 0, weight: 0 }
+    };
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+      document.getElementById('tab-' + name).classList.remove('hidden');
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      render();
+    }
+
+    function addOp(key) {
+      const rank = +document.getElementById('gu-rank').value;
+      if (state.ops.length >= MAX_OPS[rank]) return alert('Đã đạt MaxOpsForRank (' + MAX_OPS[rank] + ')');
+      state.ops.push({ ...OP_TEMPLATES[key] });
+      render();
+    }
+
+    function removeOp(idx) {
+      state.ops.splice(idx, 1);
+      render();
+    }
+
+    function updateOp(idx, field, val) {
+      state.ops[idx][field] = +val;
+      render();
+    }
+
+    function computeBudget() {
+      const rank = +document.getElementById('gu-rank').value;
+      const scale = RANK_SCALE[rank];
+      const budget = 100 * scale;
+      const trg = document.getElementById('blk-trigger').value;
+      const tgt = document.getElementById('blk-target').value;
+      const condCount = +document.getElementById('blk-cond').value;
+
+      const tgtMult = tgt === 'ALL_ENEMIES' ? 2.2 : tgt === 'ROW' ? 1.5 : 1.0;
+      const trgMult = trg === 'COMBAT_PASSIVE' ? 1.5 : (trg === 'ON_HIT' || trg === 'BEFORE_HIT') ? 1.15 : 1.0;
+      const condMult = condCount === 0 ? 1.0 : condCount === 1 ? 0.85 : 0.75;
+
+      let pos = 0, neg = 0;
+      const violations = [];
+      state.ops.forEach(o => {
+        if (o.minRank > rank) violations.push(`${o.op} yêu cầu tối thiểu Rank ${o.minRank}`);
+        if (!state.unlocked.includes(o.key)) violations.push(`Chưa mở khóa mảnh ${o.key} (cần nghiền Cổ mẫu)`);
+        if (o.op === 'HP_COST') {
+          neg += Math.min(30, Math.abs(o.value) * 0.4) * scale * 0.5;
+          return;
+        }
+        const durMult = o.turns <= 1 ? 1.0 : 1.0 + 0.35 * (o.turns - 1);
+        const raw = o.flatNoScale ? (o.baseCost + o.value * o.weight) : (o.baseCost + o.value * o.weight) * scale;
+        pos += raw * tgtMult * trgMult * durMult * condMult;
+      });
+      const discount = Math.min(neg, pos * 0.30);
+      const load = Math.max(0, pos - discount);
+      return { rank, budget, load, pct: (load / budget) * 100, violations };
+    }
+
+    function createCustomGu() {
+      const calc = computeBudget();
+      const path = document.getElementById('gu-path').value;
+      const name = document.getElementById('gu-name').value.trim() || 'Vô Danh Cổ';
+      const thoughtCost = calc.rank >= 6 ? 600 : 120;
+      const stoneCost = calc.rank >= 6 ? 150 : 0;
+      if (state.thought < thoughtCost || state.stones < stoneCost) return alert('Không đủ Niệm Lực hoặc Tiên Thạch!');
+      state.thought -= thoughtCost;
+      state.stones -= stoneCost;
+      const id = 'CGU_' + Math.random().toString(16).slice(2, 8);
+      state.catalog.unshift({
+        id, name, rank: calc.rank, path, creator: 'Đạo Hữu (Bạn)',
+        mana: document.getElementById('out-mana').textContent,
+        cd: document.getElementById('out-cd').textContent,
+        role: document.getElementById('out-role').textContent,
+        loadPct: calc.pct.toFixed(1)
+      });
+      document.getElementById('builder-log').textContent = `✅ Sáng tạo thành công [${name}] (${id})!\nĐã lưu vào kho chung custom_gu_definitions & sinh Bí Phương crecipe_${id}.`;
+      render();
+    }
+
+    function sacrificeGu(idx) {
+      const gu = state.sampleGus[idx];
+      gu.frags.forEach(f => { if (!state.unlocked.includes(f)) state.unlocked.push(f); });
+      state.sampleGus.splice(idx, 1);
+      render();
+    }
+
+    function render() {
+      document.getElementById('hud-thought').textContent = state.thought.toLocaleString();
+      document.getElementById('hud-stones').textContent = state.stones.toLocaleString();
+
+      const rank = +document.getElementById('gu-rank').value;
+      const path = document.getElementById('gu-path').value;
+      const calc = computeBudget();
+
+      document.getElementById('op-count').textContent = state.ops.length;
+      document.getElementById('op-cap').textContent = MAX_OPS[rank];
+
+      document.getElementById('ops-list').innerHTML = state.ops.map((o, i) => `
+        <div class="op-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <strong>${o.op}${o.sub ? ' · ' + o.sub : ''}</strong>
+            <button class="btn btn-danger btn-sm" onclick="removeOp(${i})">Xóa</button>
+          </div>
+          <div class="row">
+            <div><label>Value</label><input type="number" step="0.1" value="${o.value}" onchange="updateOp(${i},'value',this.value)" /></div>
+            <div><label>Turns (1..10)</label><input type="number" min="1" max="10" value="${o.turns}" onchange="updateOp(${i},'turns',this.value)" /></div>
+          </div>
+        </div>
+      `).join('');
+
+      document.getElementById('pb-text').textContent = `${Math.round(calc.load).toLocaleString()} / ${calc.budget.toLocaleString()} (${calc.pct.toFixed(1)}%)`;
+      const bar = document.getElementById('pb-bar');
+      bar.style.width = Math.min(100, calc.pct) + '%';
+      bar.style.background = calc.pct > 100 ? 'var(--rose)' : calc.pct > 70 ? 'var(--accent)' : 'var(--emerald)';
+
+      const reqRealm = REQ_REALM[rank];
+      const curRealm = PATH_REALM[path];
+      const errs = [...calc.violations];
+      if (curRealm < reqRealm) errs.push(`Cần ${REALM_NAME[reqRealm]} (hiện: ${REALM_NAME[curRealm]})`);
+      if (rank >= 6 && state.playerRank < 6) errs.push('Phàm nhân không thể thiết kế Tiên Cổ');
+      if (calc.load > calc.budget) errs.push('Vượt trần Power Budget!');
+      if (state.ops.length === 0) errs.push('Cần ít nhất 1 Operation');
+
+      document.getElementById('gate-alert').innerHTML = errs.length
+        ? errs.map(e => `<span class="chip chip-bad">❌ ${e}</span>`).join('')
+        : `<span class="chip chip-ok">✅ Đạt chuẩn Power Budget &amp; Cảnh Giới</span>`;
+      document.getElementById('btn-create').disabled = errs.length > 0;
+
+      const isPassive = document.getElementById('blk-trigger').value === 'COMBAT_PASSIVE';
+      const mana = isPassive ? 0 : Math.round((rank >= 6 ? 120 : 15 * rank) * (0.6 + 0.4 * Math.min(1, calc.pct / 100)));
+      const hasTac = state.ops.some(o => o.op === 'DEFENSE_PENETRATION') || document.getElementById('blk-target').value === 'ALL_ENEMIES';
+      document.getElementById('out-role').textContent = state.ops[0]?.op === 'SHIELD' ? 'DEFENSE' : 'ATTACK';
+      document.getElementById('out-target').textContent = document.getElementById('blk-target').value;
+      document.getElementById('out-mana').textContent = mana + (rank >= 6 ? ' Tiên Nguyên' : ' Chân Nguyên');
+      document.getElementById('out-cd').textContent = isPassive ? '0 (Nội tại)' : (hasTac ? '2 lượt' : '1 lượt');
+      const baseRate = Math.max(15, (rank >= 6 ? 35 : 75) - Math.max(0, calc.pct - 70) * 0.3);
+      document.getElementById('out-rate').textContent = baseRate.toFixed(1) + '%';
+      document.getElementById('out-materials').innerHTML =
+        `• Tinh Hoa ${path.toUpperCase()} (R${rank}) ×${Math.max(2, Math.round(calc.pct / 15))}<br/>` +
+        (calc.pct > 85 || rank >= 6 ? `• Cổ Trùng Mồi (${path.toUpperCase()} R${Math.max(1, rank - 1)}) ×1` : '');
+      document.getElementById('out-cost').textContent = (rank >= 6 ? '600 Niệm Lực + 150 Tiên Thạch' : '120 Niệm Lực + 750 Nguyên Thạch');
+      document.getElementById('out-conceive-acc').textContent = Math.min(88, 60 + (curRealm - reqRealm) * 4) + '%';
+
+      document.getElementById('sample-gus').innerHTML = state.sampleGus.length ? state.sampleGus.map((g, i) => `
+        <div class="op-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>${g.name}</strong>
+            <button class="btn btn-danger btn-sm" onclick="sacrificeGu(${i})">Nghiền lấy mảnh</button>
+          </div>
+          <div style="margin-top:6px;">
+            ${g.frags.map(f => `<span class="chip chip-ok">+ ${f}</span>`).join('')}
+            ${g.blocked.map(b => `<span class="chip chip-bad">Bị lọc: ${b}</span>`).join('')}
+          </div>
+        </div>
+      `).join('') : '<div style="color:var(--muted);font-size:12px;">Đã nghiền hết Cổ mẫu trong demo.</div>';
+
+      document.getElementById('unlocked-frags').innerHTML = state.unlocked.map(f => `<span class="chip chip-ok">✓ ${f}</span>`).join('');
+
+      document.getElementById('shared-catalog').innerHTML = state.catalog.map(c => `
+        <div class="op-card" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+          <div>
+            <strong>${c.name}</strong> <span class="badge">Rank ${c.rank} · ${c.path}</span>
+            <div style="font-size:12px; color:var(--muted); margin-top:4px;">
+              Khai sáng: ${c.creator} · Role: ${c.role} · Mana: ${c.mana} · CD: ${c.cd} · Load: ${c.loadPct}%
+            </div>
+          </div>
+          <button class="btn btn-sm" onclick="alert('Mở Suy Diễn Bí Phương cho ${c.id}')">Thôi Diễn Bí Phương</button>
+        </div>
+      `).join('');
+    }
+    render();
+  </script>
+</body>
+</html>

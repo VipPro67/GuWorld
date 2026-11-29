@@ -8,28 +8,40 @@
 // 1. CẢNH GIỚI LƯU PHÁI (PATH MASTERY / ATTAINMENT)
 // ========================================================================
 
-export const PATH_MASTERY_MILESTONES: number[] = [10000, 100000, 1000000, 10000000];
+export const PATH_MASTERY_MILESTONES: number[] = [
+  5000,
+  10000,
+  50000,
+  100000,
+  500000,
+  1000000,
+  5000000,
+  10000000,
+];
 
 export const PATH_MASTERY_LEVEL_KEYS = [
   "Ordinary",
+  "Quasi-Master",
   "Master",
+  "Quasi-Grandmaster",
   "Grandmaster",
+  "Quasi-Great Grandmaster",
   "Great Grandmaster",
+  "Quasi-Supreme Grandmaster",
   "Supreme Grandmaster",
 ] as const;
 
 export type PathMasteryLevelKey = (typeof PATH_MASTERY_LEVEL_KEYS)[number];
 
-export const PATH_MASTERY_LEVEL_MULTIPLIERS = [1.0, 1.1, 1.25, 1.4, 1.5] as const;
+export const PATH_MASTERY_LEVEL_MULTIPLIERS = [1.0, 1.05, 1.1, 1.17, 1.25, 1.32, 1.4, 1.45, 1.5] as const;
 
 /**
- * Maps accumulated points to realm level index (0-4).
+ * Maps accumulated points to realm level index (0-8).
  */
 export function masteryLevelForPoints(points: number): number {
-  if (points >= PATH_MASTERY_MILESTONES[3]) return 4;
-  if (points >= PATH_MASTERY_MILESTONES[2]) return 3;
-  if (points >= PATH_MASTERY_MILESTONES[1]) return 2;
-  if (points >= PATH_MASTERY_MILESTONES[0]) return 1;
+  for (let i = PATH_MASTERY_MILESTONES.length - 1; i >= 0; i--) {
+    if (points >= PATH_MASTERY_MILESTONES[i]) return i + 1;
+  }
   return 0;
 }
 
@@ -41,12 +53,12 @@ export function masteryKeyForPoints(points: number): PathMasteryLevelKey {
 }
 
 /**
- * Minimum attainment realm required to advance to a rank (Rank 7=2, Rank 8=3, Rank 9=4).
+ * Minimum attainment realm required to advance to a rank (Rank 7=4, Rank 8=6, Rank 9=8).
  */
 export function masteryLevelRequiredForRank(rank: number): number {
-  if (rank === 7) return 2;
-  if (rank === 8) return 3;
-  if (rank === 9) return 4;
+  if (rank === 7) return 4;
+  if (rank === 8) return 6;
+  if (rank === 9) return 8;
   return 0;
 }
 

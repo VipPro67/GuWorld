@@ -12,13 +12,13 @@ func TestRequiredAttainmentRealm(t *testing.T) {
 	}{
 		{1, 0},
 		{2, 0},
-		{3, 1},
-		{4, 1},
-		{5, 2},
-		{6, 2},
-		{7, 3},
-		{8, 3},
-		{9, 4},
+		{3, 2},
+		{4, 2},
+		{5, 4},
+		{6, 4},
+		{7, 6},
+		{8, 6},
+		{9, 8},
 	}
 
 	for _, tt := range tests {
@@ -30,28 +30,28 @@ func TestRequiredAttainmentRealm(t *testing.T) {
 }
 
 func TestCalculateConceiveAccuracy(t *testing.T) {
-	// Rank 3 (requires realm 1). Target realm 1, wisdom 1, no catalyst:
-	// 0.60 + 0 (diff) + 1*0.04 (wisdom) = 0.64
-	acc1 := CalculateConceiveAccuracy(3, 1, 1, 0, 0.0)
+	// Rank 3 (requires realm 2). Target realm 2, wisdom 2, no catalyst:
+	// 0.60 + 0 (diff) + 2*0.02 (wisdom) = 0.64
+	acc1 := CalculateConceiveAccuracy(3, 2, 2, 0, 0.0)
 	if math.Abs(acc1-0.64) > 0.001 {
-		t.Errorf("CalculateConceiveAccuracy(3, 1, 1, 0, 0) = %v, want ~0.64", acc1)
+		t.Errorf("CalculateConceiveAccuracy(3, 2, 2, 0, 0) = %v, want ~0.64", acc1)
 	}
 
 	// With catalyst (+0.20) -> 0.84
-	acc2 := CalculateConceiveAccuracy(3, 1, 1, 0, 0.20)
+	acc2 := CalculateConceiveAccuracy(3, 2, 2, 0, 0.20)
 	if math.Abs(acc2-0.84) > 0.001 {
 		t.Errorf("CalculateConceiveAccuracy with catalyst = %v, want ~0.84", acc2)
 	}
 
-	// Rank 5 (requires realm 2). Target realm 0 (diff -2), wisdom 2:
-	// 0.60 + (-2 * 0.20) + (2 * 0.04) = 0.28
-	acc3 := CalculateConceiveAccuracy(5, 0, 2, 0, 0.0)
+	// Rank 5 (requires realm 4). Target realm 0 (diff -4), wisdom 4:
+	// 0.60 + (-4 * 0.10) + (4 * 0.02) = 0.28
+	acc3 := CalculateConceiveAccuracy(5, 0, 4, 0, 0.0)
 	if math.Abs(acc3-0.28) > 0.001 {
-		t.Errorf("CalculateConceiveAccuracy(5, 0, 2, 0, 0) = %v, want ~0.28", acc3)
+		t.Errorf("CalculateConceiveAccuracy(5, 0, 4, 0, 0) = %v, want ~0.28", acc3)
 	}
 
 	// Ceiling check: should never exceed ConceiveAccuracyMax (0.88)
-	accMax := CalculateConceiveAccuracy(3, 4, 4, 100000, 0.50)
+	accMax := CalculateConceiveAccuracy(3, 8, 8, 100000, 0.50)
 	if accMax > ConceiveAccuracyMax {
 		t.Errorf("Accuracy exceeded max cap: %v > %v", accMax, ConceiveAccuracyMax)
 	}

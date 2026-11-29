@@ -283,6 +283,7 @@ func InitSchema() error {
 		{"player_extras", schemaPlayerExtras},
 		{"sects", schemaSects},
 		{"player_items", schemaPlayerItems},
+		{"custom_gu", schemaCustomGu},
 		{"refine", schemaRefine},
 		{"realtime", schemaRealtime},
 		{"aperture", schemaAperture},

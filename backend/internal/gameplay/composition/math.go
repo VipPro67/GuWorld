@@ -170,7 +170,7 @@ func SameOperationSemantics(snapshot, authored gameplayeffects.Operation) bool {
 // AdjustedSuccessChance computes runtime execution success chance factoring in creation mastery,
 // current mastery level, and accumulated mastery experience.
 func AdjustedSuccessChance(base float64, creationLevel, currentLevel, xp int) float64 {
-	chance := base + float64(currentLevel-creationLevel)*0.035 + math.Min(.15, float64(xp)/1000*.15)
+	chance := base + float64(currentLevel-creationLevel)*0.0175 + math.Min(.15, float64(xp)/1000*.15)
 	if chance > .95 {
 		return .95
 	}
