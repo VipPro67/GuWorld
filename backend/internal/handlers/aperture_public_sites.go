@@ -99,6 +99,9 @@ func materializePublicApertureSite(ctx context.Context, siteKey string) error {
 	if err := GenerateApertureResourcePoints(tx, apertureID, "", siteDaoMarks, grade, seedPointCountForGrade(grade)); err != nil {
 		return fmt.Errorf("seeding configured public aperture resource points: %w", err)
 	}
+	if err := ensurePublicApertureLandSpiritTx(tx, apertureID, "Địa Linh "+name, siteDaoMarks, rank); err != nil {
+		return fmt.Errorf("seeding configured public aperture land spirit: %w", err)
+	}
 	portalTitle := "Môn Hộ Phúc Địa " + name
 	if rank >= 8 {
 		portalTitle = "Môn Hộ Động Thiên " + name

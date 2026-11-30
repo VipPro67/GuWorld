@@ -214,7 +214,8 @@ func computeRefineRate(q refineQuerier, player *models.Player, recipe models.Ref
 	fx := gamefx.Get(player)
 	luckBonus := gamefx.RefinementLuckBonus(luckMarks, fx.LuckBonus)
 
-	// Environment Bonus
+	// Environment Bonus: combine regional/cell natural Dao Marks & Venerable Dao Domains,
+	// falling back to legacy region.paths (+5%) when a region has no natural_dao_marks.
 	var regionPathsRaw []byte
 	if err := q.QueryRow(`SELECT COALESCE(paths, '[]') FROM regions WHERE id = $1`, player.CurrentRegion).Scan(&regionPathsRaw); err != nil {
 		logger.S.Warnf("computeRefineRate: failed to query region paths for region %s: %v", player.CurrentRegion, err)
@@ -223,28 +224,23 @@ func computeRefineRate(q refineQuerier, player *models.Player, recipe models.Ref
 	if len(regionPathsRaw) > 0 {
 		_ = json.Unmarshal(regionPathsRaw, &regionPaths)
 	}
-	envBonus := 0.0
-	for _, rp := range regionPaths {
-		cleanRP := strings.TrimSuffix(strings.ToLower(rp), " path")
-		for _, tp := range paths {
-			cleanTP := strings.TrimSuffix(strings.ToLower(tp), " path")
-			if cleanRP == cleanTP {
-				envBonus = 0.05
-				break
-			}
-		}
-		if envBonus > 0 {
-			break
+	var envMarks map[string]float64
+	var dom *models.RegionDaoDominion
+	if player.CurrentRegion != "" && player.CurrentRegion != "aperture_interior" {
+		envMarks = EffectiveEnvDaoMarks(player.CurrentRegion, player.X, player.Y)
+		if d, ok := GetRegionDominion(player.CurrentRegion); ok {
+			dom = &d
 		}
 	}
+	envBonus, envPenalty := computeEnvRefineBonus(player.ID.String(), paths, regionPaths, envMarks, dom)
 
 	// Support Bonus: chỉ từ chủng tộc/thể chất dương (bonus Cổ phụ trợ đã bị loại bỏ).
 	posRefineBonus := 0.0
-	negRefinePenalty := 0.0
+	negRefinePenalty := envPenalty
 	if fx.RefineBonus > 0 {
 		posRefineBonus = fx.RefineBonus
 	} else if fx.RefineBonus < 0 {
-		negRefinePenalty = -fx.RefineBonus
+		negRefinePenalty += -fx.RefineBonus
 	}
 	supportBonus := posRefineBonus
 
@@ -309,6 +305,64 @@ func computeRefineRate(q refineQuerier, player *models.Player, recipe models.Ref
 	snap.ImmortalPenalty = immortalPenalty
 	snap.PityEligible = input.pityEligible && !input.requirementsNotMet
 	return snap, nil
+}
+
+// computeEnvRefineBonus calculates refinement success rate bonus/penalty from
+// environmental Dao Marks and Venerable Dao Domains, with a +5% fallback on
+// regions.paths when no natural Dao Marks are configured.
+func computeEnvRefineBonus(playerID string, recipePaths, regionPaths []string, envMarks map[string]float64, dom *models.RegionDaoDominion) (bonus, penalty float64) {
+	hasPath := func(target string) bool {
+		cleanTarget := gamefx.CleanPath(target)
+		if cleanTarget == "refinement" {
+			return true
+		}
+		for _, tp := range recipePaths {
+			if gamefx.CleanPath(tp) == cleanTarget {
+				return true
+			}
+		}
+		return false
+	}
+
+	if len(envMarks) > 0 {
+		bestMarks := 0.0
+		for k, v := range envMarks {
+			if v > bestMarks && hasPath(k) {
+				bestMarks = v
+			}
+		}
+		if bestMarks > 0 {
+			bonus += 0.12 * (bestMarks / (bestMarks + 15000.0))
+		}
+	} else {
+		for _, rp := range regionPaths {
+			cleanRP := gamefx.CleanPath(rp)
+			for _, tp := range recipePaths {
+				if cleanRP == gamefx.CleanPath(tp) {
+					bonus = 0.05
+					break
+				}
+			}
+			if bonus > 0 {
+				break
+			}
+		}
+	}
+
+	if dom != nil && dom.ControlPct >= 25 {
+		scale := dom.ControlPct / 100.0
+		if scale > 1.0 {
+			scale = 1.0
+		}
+		if dom.OwnerPlayerID == playerID {
+			if hasPath(dom.Path) {
+				bonus += 0.15 * scale
+			}
+		} else {
+			penalty += 0.10 * scale
+		}
+	}
+	return bonus, penalty
 }
 
 // fetchRefiningRecipe loads a recipe by its derived recipe_id — memory cache

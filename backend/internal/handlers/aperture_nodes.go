@@ -644,7 +644,7 @@ func UninstallApertureNode(c *gin.Context) {
 	`, nodeID, playerID).Scan(&n.ID, &n.ApertureID, &n.NodeType, &n.Name, &n.IsDestroyed)
 
 	if err == sql.ErrNoRows {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Mỏ tài nguyên không tồn tại hoặc không thuộc đạo hữu"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Công trình phòng thủ không tồn tại hoặc không thuộc đạo hữu"})
 		return
 	} else if err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi truy vấn điểm tài nguyên", err))
@@ -652,7 +652,7 @@ func UninstallApertureNode(c *gin.Context) {
 	}
 
 	if n.IsDestroyed {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Mỏ tài nguyên đã bị phá hủy, không thể tháo dỡ thu hồi!"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Công trình phòng thủ đã bị phá hủy, không thể tháo dỡ thu hồi!"})
 		return
 	}
 
@@ -714,7 +714,7 @@ func DeleteApertureNode(c *gin.Context) {
 	`, nodeID, playerID).Scan(&n.ID, &n.ApertureID, &n.Name, &n.NodeType)
 
 	if err == sql.ErrNoRows {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Mỏ tài nguyên không tồn tại hoặc không thuộc đạo hữu"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Công trình phòng thủ không tồn tại hoặc không thuộc đạo hữu"})
 		return
 	} else if err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi truy vấn điểm tài nguyên", err))

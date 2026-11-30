@@ -151,10 +151,6 @@ func StartApertureAbsorption(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": "Không thể bắt đầu hấp thụ khi đang chiến đấu"})
 		return
 	}
-	if immortalStones < config.cost {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Không đủ Tiên Thạch để bắt đầu nghi thức hấp thụ"})
-		return
-	}
 	if currentRegion != "aperture_interior" || !mapInstanceID.Valid || mapInstanceID.String != targetID.String() {
 		c.JSON(http.StatusConflict, gin.H{"error": "Phải ở trong Tiên Khiếu công cộng cần hấp thụ"})
 		return
@@ -212,13 +208,29 @@ func StartApertureAbsorption(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": "Không thể bắt đầu nghi thức khi khách trong Tiên Khiếu đang chiến đấu"})
 		return
 	}
+	effectiveCost := config.cost
+	effectiveDuration := config.duration
+	if ls, lsErr := loadLandSpirit(tx, targetID.String()); lsErr == nil && ls.IsClaimed {
+		if ls.ClaimedBy != nil && *ls.ClaimedBy != playerID.String() {
+			c.JSON(http.StatusForbidden, gin.H{"error": "Địa Linh của Phúc Địa này đã nhận chủ nhân khác"})
+			return
+		}
+		if ls.ClaimedBy != nil && *ls.ClaimedBy == playerID.String() {
+			effectiveCost = math.Ceil(config.cost * 0.5)
+			effectiveDuration = config.duration / 2
+		}
+	}
+	if immortalStones < effectiveCost {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Không đủ Tiên Thạch để bắt đầu nghi thức hấp thụ"})
+		return
+	}
 	var finishesAt time.Time
 	err = tx.QueryRowContext(c.Request.Context(), `
 		INSERT INTO aperture_absorption_reservations
 			(target_aperture_id, source_aperture_id, player_id, status, finishes_at, cost_immortal_stones)
 		VALUES ($1, $2, $3, 'IN_PROGRESS', NOW() + ($4 * INTERVAL '1 second'), $5)
 		RETURNING finishes_at
-	`, targetID, source.id, playerID, config.duration.Seconds(), config.cost).Scan(&finishesAt)
+	`, targetID, source.id, playerID, effectiveDuration.Seconds(), effectiveCost).Scan(&finishesAt)
 	if err != nil {
 		var pqErr *pq.Error
 		if errors.As(err, &pqErr) && pqErr.Code == "23505" {

@@ -516,3 +516,124 @@ func DepositAllHealthyGus(c *gin.Context) {
 		"deposited_count": len(eligible),
 	})
 }
+
+// FeedGuFromAperture uses stored food inside the player's Immortal Aperture
+// (`aperture_variant_humans.food_stored`) to restore hunger on the player's Gu.
+func FeedGuFromAperture(c *gin.Context) {
+	playerID, exists := middleware.GetPlayerID(c)
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return
+	}
+
+	tx, err := db.DB.BeginTx(c.Request.Context(), nil)
+	if err != nil {
+		httperr.Respond(c, httperr.Internal("Lỗi khởi tạo giao dịch", err))
+		return
+	}
+	defer tx.Rollback()
+
+	var apertureID string
+	if err := tx.QueryRow(`SELECT id::text FROM immortal_apertures WHERE player_id = $1`, playerID).Scan(&apertureID); err != nil {
+		if err == sql.ErrNoRows {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Đạo hữu chưa có Tiên Khiếu"})
+			return
+		}
+		httperr.Respond(c, httperr.Internal("Lỗi truy vấn Tiên Khiếu", err))
+		return
+	}
+
+	const foodPerGu = int64(50)
+	var totalFood int64
+	if err := tx.QueryRow(`SELECT COALESCE(SUM(food_stored), 0) FROM aperture_variant_humans WHERE aperture_id = $1`, apertureID).Scan(&totalFood); err != nil {
+		httperr.Respond(c, httperr.Internal("Lỗi kiểm tra lương thực Tiên Khiếu", err))
+		return
+	}
+	if totalFood < foodPerGu {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Kho lương thực trong Tiên Khiếu không đủ (cần tối thiểu 50 lương thực mỗi Cổ trùng)"})
+		return
+	}
+
+	rows, err := tx.Query(`
+		SELECT id FROM player_gu
+		WHERE player_id = $1 AND hunger < 100
+		ORDER BY hunger ASC, gu_rank DESC
+		FOR UPDATE
+	`, playerID)
+	if err != nil {
+		httperr.Respond(c, httperr.Internal("Lỗi truy vấn Cổ trùng đói", err))
+		return
+	}
+	var hungryIDs []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			hungryIDs = append(hungryIDs, id)
+		}
+	}
+	rows.Close()
+	if len(hungryIDs) == 0 {
+		c.JSON(http.StatusOK, gin.H{"message": "Tất cả Cổ trùng đều đang no đủ.", "fed_count": 0})
+		return
+	}
+
+	maxFeed := int(totalFood / foodPerGu)
+	if len(hungryIDs) > maxFeed {
+		hungryIDs = hungryIDs[:maxFeed]
+	}
+	foodNeeded := int64(len(hungryIDs)) * foodPerGu
+
+	// Deduct food proportionally from variant human storages
+	vhRows, err := tx.Query(`SELECT id, food_stored FROM aperture_variant_humans WHERE aperture_id = $1 AND food_stored > 0 ORDER BY food_stored DESC FOR UPDATE`, apertureID)
+	if err != nil {
+		httperr.Respond(c, httperr.Internal("Lỗi khóa kho lương thực", err))
+		return
+	}
+	type vhFood struct {
+		id   string
+		food int64
+	}
+	var storages []vhFood
+	for vhRows.Next() {
+		var s vhFood
+		if vhRows.Scan(&s.id, &s.food) == nil {
+			storages = append(storages, s)
+		}
+	}
+	vhRows.Close()
+
+	remaining := foodNeeded
+	for _, s := range storages {
+		if remaining <= 0 {
+			break
+		}
+		take := s.food
+		if take > remaining {
+			take = remaining
+		}
+		if _, err := tx.Exec(`UPDATE aperture_variant_humans SET food_stored = food_stored - $1, updated_at = NOW() WHERE id = $2`, take, s.id); err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi trừ lương thực Tiên Khiếu", err))
+			return
+		}
+		remaining -= take
+	}
+
+	if _, err := tx.Exec(`UPDATE player_gu SET hunger = 100 WHERE id = ANY($1::text[])`, pq.Array(hungryIDs)); err != nil {
+		httperr.Respond(c, httperr.Internal("Lỗi cho Cổ trùng ăn", err))
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		httperr.Respond(c, httperr.Internal("Lỗi cam kết giao dịch", err))
+		return
+	}
+
+	if player, err := playerstate.Load(db.DB, playerID, playerstate.Options{Gu: playerstate.GuFull}); err == nil {
+		PublishPlayerSnapshot(&player, PlayerEventUpdated, PlayerDomain, GuInventoryDomain)
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message":   fmt.Sprintf("Đã trích %d lương thực Tiên Khiếu nuôi no %d Cổ trùng!", foodNeeded, len(hungryIDs)),
+		"fed_count": len(hungryIDs),
+		"food_used": foodNeeded,
+	})
+}

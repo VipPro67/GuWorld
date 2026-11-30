@@ -47,6 +47,11 @@ Cổ Tiên (Rank 6+) hạ khiếu tại các tầng thế giới khác nhau tạ
 - **Tầng 3 (Hắc Thiên)**: Thiên Khí dị biến (100% pha trộn Ám/Tinh Đạo), Địa Khí thấp (50%). Hạ khiếu trên 5 phút tẩm bổ thêm Đạo Ngân Ám Đạo và Tinh Đạo khi Thu Khiếu. Dòng chảy thời gian tai kiếp suy giảm 1.5 lần (chu kỳ tai kiếp kéo dài thêm +50% thời gian thực tế do Thiên Ý khó cảm ứng).
 - **Cách ly tầm nhìn Môn Hộ**: Môn Hộ của Tiên Khiếu đặt tại Bạch Thiên hoặc Địa Uyên chỉ hiển thị và do thám được bởi người chơi đang ở cùng tầng không gian (`world_map_id`). Chủ Khiếu luôn nhìn thấy Môn Hộ của bản thân.
 
+### Đạo Ngân Môi Trường & Đạo Vực Tôn Giả (`env_dao`)
+
+- **Kế thừa Đạo Ngân 2 tầng**: Mỗi khu vực kế thừa `regions.natural_dao_marks` cộng dồn từ Đại Vực cha đến khu vực hiện tại (`EffectiveRegionNaturalDaoMarks`), cộng thêm điểm nóng tại ô `map_cells.dao_marks` (`EffectiveEnvDaoMarks`).
+- **Luyện hóa Đạo Vực (Rank 9+)**: Cổ Tiên Cửu Chuyển đạt Vô Thượng Đại Tông Sư (`PathMasteryLevel >= 8`) có thể dùng `POST /api/explore/env-dao/refine` (50,000 Chân Nguyên/Tiên Nguyên) để thiết lập hoặc gia cố Đạo Vực (tối đa 5 Đạo Vực đồng thời, miễn trừ vùng `HUB`/`SAFE`/`APERTURE`), hoặc tiêu tốn 85,000 để bào mòn Đạo Vực đối thủ (-25% `control_pct`). Khi Hạ Khiếu trong Đạo Vực, tốc độ nạp Tam Khí được cộng +50% cho chủ Đạo Vực và giảm còn 0.65x đối với kẻ địch.
+
 ### Xác suất ambush
 
 Ở ô Monster/Boss kề bên đủ điều kiện trigger và combat không bị cấm, chance ambush hiện tính `clamp(50 + 2*cellRank - disguiseLevel, 5, 95)%`. Đây là phần trăm, không phải xác suất 0–1. Comment trong handler ghi minimum 50 nhưng code clamp đáy ở 5; tài liệu theo behavior code. Request movement tối đa 5 ô.

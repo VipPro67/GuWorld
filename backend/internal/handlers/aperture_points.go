@@ -771,9 +771,10 @@ type pointWorkerAssignment struct {
 }
 
 type aperturePointRewardContext struct {
-	daoMarks      map[string]int64
-	daoProfile    *gamefx.DaoCombatProfile
-	variantHumans map[string]struct {
+	daoMarks       map[string]int64
+	placedEnvMarks map[string]float64
+	daoProfile     *gamefx.DaoCombatProfile
+	variantHumans  map[string]struct {
 		population     int
 		laborIntensity string
 		starving       bool
@@ -802,8 +803,19 @@ func loadAperturePointRewardContext(q interface {
 		strikingRaces:   map[string]bool{},
 	}
 	var daoJSON []byte
-	if err := q.QueryRow(`SELECT COALESCE(dao_marks, '{}'::jsonb) FROM immortal_apertures WHERE player_id = $1`, playerID).Scan(&daoJSON); err == nil && len(daoJSON) > 0 {
-		_ = json.Unmarshal(daoJSON, &ctx.daoMarks)
+	var isPlaced bool
+	var placedRegion string
+	var placedX, placedY int
+	if err := q.QueryRow(`
+		SELECT COALESCE(dao_marks, '{}'::jsonb), COALESCE(is_placed, false), COALESCE(placed_region, ''), COALESCE(placed_x, 0), COALESCE(placed_y, 0)
+		FROM immortal_apertures WHERE id = $1
+	`, apertureID).Scan(&daoJSON, &isPlaced, &placedRegion, &placedX, &placedY); err == nil {
+		if len(daoJSON) > 0 {
+			_ = json.Unmarshal(daoJSON, &ctx.daoMarks)
+		}
+		if isPlaced && placedRegion != "" {
+			ctx.placedEnvMarks = EffectiveEnvDaoMarks(placedRegion, placedX, placedY)
+		}
 	}
 	ctx.daoProfile, _ = loadApertureDaoCombatProfile(q, playerID.String(), ctx.daoMarks)
 
@@ -915,6 +927,11 @@ func aperturePointYield(ctx *aperturePointRewardContext, pt models.ApertureResou
 	if daoMult <= 1.0 {
 		daoMult = getPathDaoMultiplier(pt.Path, ctx.daoMarks)
 	}
+	if ctx != nil && len(ctx.placedEnvMarks) > 0 {
+		if envM := ctx.placedEnvMarks[gamefx.CleanPath(pt.Path)]; envM > 0 {
+			daoMult *= 1.0 + 0.20*(envM/(envM+15000.0))
+		}
+	}
 	conflictMult := apertureDaoConflictMultiplierForProfile(ctx.daoProfile, pt.Path)
 
 	ecologyMult := 1.0
@@ -960,6 +977,7 @@ func aperturePointYield(ctx *aperturePointRewardContext, pt models.ApertureResou
 				if w.raceKey == expectedRace {
 					aff = 1.0 + 0.5*math.Min(1.0, float64(w.assignedPop)/500.0)
 				}
+				aff += raceTraitAffinityBonus(w.raceKey, template.Category, pt.Path)
 				weightedLabor += lm * float64(w.assignedPop)
 				weightedAffinity += aff * float64(w.assignedPop)
 				totalPop += w.assignedPop
@@ -991,6 +1009,42 @@ func aperturePointYield(ctx *aperturePointRewardContext, pt models.ApertureResou
 		LaborMult:    laborMult,
 		PopBonus:     popBonus,
 	})
+}
+
+// raceTraitAffinityBonus grants lore-accurate production specialization per Variant Human race.
+func raceTraitAffinityBonus(raceKey, category, pointPath string) float64 {
+	cleanPath := gamefx.CleanPath(pointPath)
+	switch raceKey {
+	case "rockman":
+		if category == "MINERAL_VEIN" || cleanPath == "earth" || cleanPath == "metal" {
+			return 0.15
+		}
+	case "merman":
+		if cleanPath == "water" || cleanPath == "ice" {
+			return 0.15
+		}
+	case "feathered", "miniman":
+		if category == "HERB_GARDEN" || cleanPath == "wood" || cleanPath == "space" {
+			return 0.15
+		}
+	case "snowman":
+		if cleanPath == "ice" || cleanPath == "snow" {
+			return 0.15
+		}
+	case "inkman":
+		if cleanPath == "wisdom" || cleanPath == "information" || cleanPath == "rule" {
+			return 0.15
+		}
+	case "dragonman":
+		if cleanPath == "enslavement" || cleanPath == "fire" || cleanPath == "transformation" {
+			return 0.15
+		}
+	case "mushroomman":
+		if category == "HERB_GARDEN" || cleanPath == "wood" || cleanPath == "poison" {
+			return 0.15
+		}
+	}
+	return 0
 }
 
 // ---- view helpers -------------------------------------------------------

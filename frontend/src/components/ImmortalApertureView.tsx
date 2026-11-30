@@ -270,6 +270,9 @@ export const ImmortalApertureView: React.FC = () => {
     apertureAbsorption,
     fetchApertureAbsorptionStatus,
     startApertureAbsorption,
+    landSpirit,
+    fetchLandSpirit,
+    fulfillLandSpirit,
     fetchDaoMarks,
     fetchDaoNgan,
     cleanseDaoMarks,
@@ -360,8 +363,11 @@ export const ImmortalApertureView: React.FC = () => {
   const ownerlessApertureInstance = Boolean(insideApertureInstance && !aperture?.player_id);
 
   useEffect(() => {
-    if (publicAperture && aperture?.id) void fetchApertureAbsorptionStatus(aperture.id);
-  }, [aperture?.id, fetchApertureAbsorptionStatus, publicAperture]);
+    if (publicAperture && aperture?.id) {
+      void fetchApertureAbsorptionStatus(aperture.id);
+      void fetchLandSpirit(aperture.id);
+    }
+  }, [aperture?.id, fetchApertureAbsorptionStatus, fetchLandSpirit, publicAperture]);
   usePolling(
     () => publicAperture && aperture?.id ? fetchApertureAbsorptionStatus(aperture.id) : Promise.resolve(),
     10000,
@@ -2357,6 +2363,36 @@ return (
                       </div>
                     </div>
                   )}
+                  {publicAperture && landSpirit && (
+                    <div className="mx-auto max-w-md rounded-xl border border-indigo-500/30 bg-indigo-950/30 p-3 text-left text-xs space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-indigo-200">{landSpirit.spirit_name}</span>
+                        <span className={`rounded px-2 py-0.5 text-[10px] font-semibold ${landSpirit.is_claimed ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-200"}`}>
+                          {landSpirit.is_claimed ? (landSpirit.claimed_by === player?.id ? "Đã nhận chủ (Bạn)" : "Đã có chủ") : "Chưa nhận chủ"}
+                        </span>
+                      </div>
+                      <p className="text-slate-300">{landSpirit.obsession_desc}</p>
+                      {!landSpirit.is_claimed && (
+                        <button
+                          onClick={() => void fulfillLandSpirit(aperture?.id || "")}
+                          disabled={Boolean(actionLoading)}
+                          className="w-full rounded-lg border border-indigo-400/40 bg-indigo-500/20 px-3 py-1.5 font-semibold text-indigo-100 transition hover:bg-indigo-500/30 disabled:opacity-50"
+                        >
+                          Hoàn thành chấp niệm · Thu phục Địa Linh
+                        </button>
+                      )}
+                      {landSpirit.is_claimed && landSpirit.claimed_by === player?.id && (
+                        <div className="flex gap-2 pt-1">
+                          <button
+                            onClick={() => setActiveTab("points")}
+                            className="flex-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
+                          >
+                            Quản lý & Khai thác
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {publicAperture && (
                     apertureAbsorption?.in_progress ? (
                       <p className="text-xs text-amber-200">
@@ -2371,7 +2407,7 @@ return (
                         disabled={Boolean(actionLoading)}
                         className="mx-auto rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:opacity-50"
                       >
-                        Bắt đầu hấp thụ
+                        {landSpirit?.is_claimed && landSpirit.claimed_by === player?.id ? "Sát nhập Tiên Khiếu (-50% chi phí & thời gian)" : "Bắt đầu hấp thụ"}
                       </button>
                     )
                   )}

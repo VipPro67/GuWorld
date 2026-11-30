@@ -73,6 +73,14 @@ export interface ActiveTribulation {
 export interface ApertureSlice {
   aperture: ImmortalAperture | null;
   apertureAbsorption: { in_progress: boolean; is_mine?: boolean; finishes_at?: string } | null;
+  landSpirit: {
+    aperture_id: string;
+    spirit_name: string;
+    obsession_type: string;
+    obsession_desc: string;
+    is_claimed: boolean;
+    claimed_by?: string;
+  } | null;
   daoMarks: DaoMark[];
   daoNgan: DaoNganResult | null;
   apertureNodes: ApertureResourceNode[];
@@ -83,6 +91,8 @@ export interface ApertureSlice {
   fetchAperture: (forceRefresh?: boolean) => Promise<void>;
   fetchApertureAbsorptionStatus: (apertureId: string) => Promise<void>;
   startApertureAbsorption: (apertureId: string) => Promise<boolean>;
+  fetchLandSpirit: (apertureId: string) => Promise<void>;
+  fulfillLandSpirit: (apertureId: string) => Promise<boolean>;
   fetchDaoMarks: (forceRefresh?: boolean) => Promise<void>;
   fetchDaoNgan: (forceRefresh?: boolean) => Promise<void>;
   cleanseDaoMarks: (path: string, marks: number) => Promise<boolean>;
@@ -163,6 +173,7 @@ export interface ApertureSlice {
 export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData, ApiResponseData, ApertureSlice> = (set, get) => ({
   aperture: null,
   apertureAbsorption: null,
+  landSpirit: null,
   portal: null,
   apertureSwarms: [],
   guests: [],
@@ -252,6 +263,41 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
     } catch (caught: unknown) {
       const err = caught instanceof Error ? caught : new Error(String(caught));
       set({ error: err.message });
+      get().addToast(err.message, "error");
+      return false;
+    } finally {
+      get().endAction("aperture");
+    }
+  },
+
+  fetchLandSpirit: async (apertureId) => {
+    if (!get().token || !apertureId) return;
+    try {
+      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/${apertureId}/land-spirit`);
+      const data = await response.json();
+      if (response.ok) {
+        set({ landSpirit: data.land_spirit ?? null });
+      }
+    } catch {
+      // Non-critical UI enrichment
+    }
+  },
+
+  fulfillLandSpirit: async (apertureId) => {
+    if (!get().token || !get().beginAction("aperture")) return false;
+    try {
+      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/${apertureId}/land-spirit/fulfill`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Chưa thể thu phục Địa Linh");
+      set({ landSpirit: data.land_spirit ?? null });
+      get().addToast(data.message || "Thu phục Địa Linh thành công!", "success");
+      void get().refreshPlayerSummary();
+      return true;
+    } catch (caught: unknown) {
+      const err = caught instanceof Error ? caught : new Error(String(caught));
       get().addToast(err.message, "error");
       return false;
     } finally {

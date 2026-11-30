@@ -1016,6 +1016,8 @@ func SetupRouter(shub *uihub.ShardedHub, _ ...any) *gin.Engine {
 			aperture.GET("", handlers.GetImmortalAperture)
 			aperture.GET("/absorption/:apertureId", handlers.GetApertureAbsorptionStatus)
 			aperture.POST("/absorption/:apertureId/start", handlers.StartApertureAbsorption)
+			aperture.GET("/:apertureId/land-spirit", handlers.GetApertureLandSpirit)
+			aperture.POST("/:apertureId/land-spirit/fulfill", handlers.FulfillApertureLandSpirit)
 			aperture.GET("/nodes", handlers.GetApertureNodes)
 			aperture.POST("/nodes", handlers.PlaceApertureNode)
 			aperture.POST("/nodes/batch", handlers.ManageApertureNodesBatch)
@@ -1055,6 +1057,7 @@ func SetupRouter(shub *uihub.ShardedHub, _ ...any) *gin.Engine {
 			aperture.POST("/swarms/materialize", handlers.MaterializeGuFromSwarm)
 			aperture.POST("/swarms/dematerialize", handlers.DematerializeGuToSwarm)
 			aperture.POST("/swarms/deposit-all", handlers.DepositAllHealthyGus)
+			aperture.POST("/swarms/feed", handlers.FeedGuFromAperture)
 
 			// Phase 1: Variant Economy — refinement queue
 			aperture.GET("/refinement-queue", handlers.ListRefinementQueue)

@@ -138,6 +138,7 @@ func GetImmortalAperture(c *gin.Context) {
 		if suppressed {
 			ap.State = "STABLE"
 		}
+		ap.EssenceProductionPerYear = 0
 	}
 
 	ap.CreatedAt = createdAt

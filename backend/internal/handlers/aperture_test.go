@@ -291,3 +291,57 @@ func TestTamQiBalanceAndAnchoring(t *testing.T) {
 		t.Fatalf("gainedHeavenQi for 30m should be 105000, got %v", gainedHeavenQi)
 	}
 }
+
+func TestRaceNormalizationKeys(t *testing.T) {
+	cases := []struct {
+		input      string
+		wantWorker string
+		wantEnum   string
+	}{
+		{"hairy_man", "fur_people", "HAIRY_MAN"},
+		{"fur_people", "fur_people", "HAIRY_MAN"},
+		{"HAIRY_MAN", "fur_people", "HAIRY_MAN"},
+		{"featherman", "feathered", "FEATHERMAN"},
+		{"feathered", "feathered", "FEATHERMAN"},
+		{"rock_man", "rockman", "ROCKMAN"},
+		{"ROCKMAN", "rockman", "ROCKMAN"},
+		{"snowman", "snowman", "SNOWMAN"},
+		{"inkman", "inkman", "INKMAN"},
+		{"miniman", "miniman", "MINIMAN"},
+		{"merman", "merman", "MERMAN"},
+		{"mushroomman", "mushroomman", "MUSHROOMMAN"},
+		{"dragonman", "dragonman", "DRAGONMAN"},
+	}
+	for _, tc := range cases {
+		if got := normalizeWorkerRace(tc.input); got != tc.wantWorker {
+			t.Fatalf("normalizeWorkerRace(%q) = %q, want %q", tc.input, got, tc.wantWorker)
+		}
+		if got := normalizeVariantEnum(tc.input); got != tc.wantEnum {
+			t.Fatalf("normalizeVariantEnum(%q) = %q, want %q", tc.input, got, tc.wantEnum)
+		}
+	}
+}
+
+func TestComputeEnvRefineBonusAndRaceTraitAffinity(t *testing.T) {
+	// 1. Natural env marks match recipe path
+	bonus, penalty := computeEnvRefineBonus("p1", []string{"Fire Path"}, nil, map[string]float64{"fire": 15000}, nil)
+	if math.Abs(bonus-0.06) > 1e-6 || penalty != 0 {
+		t.Fatalf("expected bonus ~0.06, penalty 0; got (%v, %v)", bonus, penalty)
+	}
+	// 2. Rival Venerable domain penalizes refinement
+	dom := &models.RegionDaoDominion{OwnerPlayerID: "other", Path: "water", ControlPct: 100}
+	_, penalty2 := computeEnvRefineBonus("p1", []string{"Fire Path"}, nil, nil, dom)
+	if math.Abs(penalty2-0.10) > 1e-6 {
+		t.Fatalf("expected rival domain penalty 0.10, got %v", penalty2)
+	}
+	// 3. Variant human race trait specialization
+	if got := raceTraitAffinityBonus("rockman", "MINERAL_VEIN", "earth"); got != 0.15 {
+		t.Fatalf("rockman MINERAL_VEIN bonus = %v, want 0.15", got)
+	}
+	if got := raceTraitAffinityBonus("merman", "HERB_GARDEN", "water"); got != 0.15 {
+		t.Fatalf("merman water bonus = %v, want 0.15", got)
+	}
+	if got := raceTraitAffinityBonus("rockman", "HERB_GARDEN", "water"); got != 0 {
+		t.Fatalf("rockman water bonus = %v, want 0", got)
+	}
+}

@@ -218,6 +218,9 @@ func expireApertureOwner(ctx context.Context, candidate apertureExpiryCandidate)
 	`, candidate.apertureID, portalRegion, portalX, portalY, playerRank); err != nil {
 		return false, fmt.Errorf("publishing expired aperture: %w", err)
 	}
+	if err := ensurePublicApertureLandSpiritTx(tx, candidate.apertureID, "Địa Linh Di Khiếu", nil, playerRank); err != nil {
+		return false, fmt.Errorf("creating land spirit for expired aperture: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE tribulation_events
 		SET status = 'CANCELLED', stage = 'CANCELLED', ended_at = COALESCE(ended_at, NOW()), reward_dao_marks = 0
