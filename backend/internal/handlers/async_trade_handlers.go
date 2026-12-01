@@ -335,6 +335,15 @@ func CreateTradeOffer(c *gin.Context) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": "Không thể giao dịch Cổ trùng đã tử vong!"})
 				return
 			}
+			reserved, reservationErr := guHasActiveProductReservation(tx, guInstID)
+			if reservationErr != nil {
+				httperr.Respond(c, httperr.Internal("Không thể kiểm tra Cổ đang được công trình giữ chỗ", reservationErr))
+				return
+			}
+			if reserved {
+				c.JSON(http.StatusConflict, gin.H{"error": "Cổ đang được Sát Chiêu hoặc Tiên Cổ Ốc active giữ chỗ; hãy tháo công trình trước"})
+				return
+			}
 		}
 
 		// All requested rows are locked in a stable order and validated before a
@@ -391,9 +400,7 @@ func CreateTradeOffer(c *gin.Context) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Bạn chưa khai mở Bí phương %s để đem trao đổi", recipeID)})
 				return
 			}
-			if offered.Recipes[recipeID] <= 0 {
-				offered.Recipes[recipeID] = completionRate
-			}
+			offered.Recipes[recipeID] = completionRate
 		}
 
 		if err := RecipeSvc.DeleteBatch(tx, creator.ID.String(), recipeIDs); err != nil {
@@ -703,17 +710,35 @@ func AcceptTradeOffer(c *gin.Context) {
 	// 1. Deduct requested from Acceptor & give to Creator
 	if requested.PrimevalStones > 0 {
 		amt := pricing.Quantize(requested.PrimevalStones)
-		_, _ = tx.Exec(`UPDATE players SET primeval_stones = primeval_stones - $1 WHERE id = $2`, amt, acceptor.ID)
-		_, _ = tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, amt, creator.ID)
+		if _, err := tx.Exec(`UPDATE players SET primeval_stones = primeval_stones - $1 WHERE id = $2 AND primeval_stones >= $1`, amt, acceptor.ID); err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi trừ Nguyên Thạch", err))
+			return
+		}
+		if _, err := tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, amt, creator.ID); err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi cộng Nguyên Thạch", err))
+			return
+		}
 	}
 	if requested.ImmortalStones > 0 {
 		amt := pricing.Quantize(requested.ImmortalStones)
-		_, _ = tx.Exec(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2`, amt, acceptor.ID)
-		_, _ = tx.Exec(`UPDATE players SET immortal_stones = immortal_stones + $1 WHERE id = $2`, amt, creator.ID)
+		if _, err := tx.Exec(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2 AND immortal_stones >= $1`, amt, acceptor.ID); err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi trừ Tiên Nguyên Thạch", err))
+			return
+		}
+		if _, err := tx.Exec(`UPDATE players SET immortal_stones = immortal_stones + $1 WHERE id = $2`, amt, creator.ID); err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi cộng Tiên Nguyên Thạch", err))
+			return
+		}
 	}
 	if len(requested.Materials) > 0 {
-		_ = InventorySvc.BulkRemoveItems(tx, acceptor.ID.String(), "materials", requested.Materials)
-		_ = InventorySvc.AddItemsBatch(tx, creator.ID.String(), materialBatchEntries(requested.Materials))
+		if err := InventorySvc.BulkRemoveItems(tx, acceptor.ID.String(), "materials", requested.Materials); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Không đủ nguyên liệu yêu cầu để trao đổi"})
+			return
+		}
+		if err := InventorySvc.AddItemsBatch(tx, creator.ID.String(), materialBatchEntries(requested.Materials)); err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi chuyển nguyên liệu cho người tạo đơn", err))
+			return
+		}
 	}
 	for _, guInstID := range matchedAcceptorGus {
 		var guID string
@@ -738,20 +763,32 @@ func AcceptTradeOffer(c *gin.Context) {
 		if recProgress != nil {
 			rate = recProgress.CompletionRate
 		}
-		_ = transferRecipe(tx, acceptor.ID.String(), creator.ID.String(), reqRecID, rate)
+		if err := transferRecipe(tx, acceptor.ID.String(), creator.ID.String(), reqRecID, rate); err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi chuyển giao Bí phương yêu cầu", err))
+			return
+		}
 	}
 
 	// 2. Deliver offered from BHTH lock to Acceptor
 	if offered.PrimevalStones > 0 {
 		amt := pricing.Quantize(offered.PrimevalStones)
-		_, _ = tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, amt, acceptor.ID)
+		if _, err := tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, amt, acceptor.ID); err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi cộng Nguyên Thạch", err))
+			return
+		}
 	}
 	if offered.ImmortalStones > 0 {
 		amt := pricing.Quantize(offered.ImmortalStones)
-		_, _ = tx.Exec(`UPDATE players SET immortal_stones = immortal_stones + $1 WHERE id = $2`, amt, acceptor.ID)
+		if _, err := tx.Exec(`UPDATE players SET immortal_stones = immortal_stones + $1 WHERE id = $2`, amt, acceptor.ID); err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi cộng Tiên Nguyên Thạch", err))
+			return
+		}
 	}
 	if len(offered.Materials) > 0 {
-		_ = InventorySvc.AddItemsBatch(tx, acceptor.ID.String(), materialBatchEntries(offered.Materials))
+		if err := InventorySvc.AddItemsBatch(tx, acceptor.ID.String(), materialBatchEntries(offered.Materials)); err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi chuyển nguyên liệu cho người nhận", err))
+			return
+		}
 	}
 	if len(offered.Gus) > 0 {
 		rows, err := tx.Query(`
@@ -805,12 +842,15 @@ func AcceptTradeOffer(c *gin.Context) {
 		if finalRate > 100.0 {
 			finalRate = 100.0
 		}
-		_ = RecipeSvc.Upsert(tx, &services.RecipeProgress{
+		if err := RecipeSvc.Upsert(tx, &services.RecipeProgress{
 			PlayerID:       acceptor.ID.String(),
 			RecipeID:       offRecID,
 			CompletionRate: finalRate,
 			IsUnlocked:     true,
-		})
+		}); err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi chuyển giao Bí phương", err))
+			return
+		}
 	}
 
 	// Mark completed and record acceptor as player_id

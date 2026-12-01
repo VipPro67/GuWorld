@@ -216,7 +216,6 @@ func applyCombatVictoryLoot(tx *sql.Tx, player *models.Player, activeCombat *mod
 					enemyRank = 1
 				}
 				bonusStones := rand.Intn(10*enemyRank+5) + 5 + int(charFX.LuckBonus*float64(enemyRank))
-				player.PrimevalStones += float64(bonusStones)
 				stoneQty += bonusStones
 				lootDetailLogs = append(lootDetailLogs, fmt.Sprintf("[Vận Đạo - Phúc Tinh Cao Chiếu] Khí vận chiếu rọi, bạn nhặt thêm được %d Nguyên Thạch!", bonusStones))
 

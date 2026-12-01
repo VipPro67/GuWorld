@@ -210,8 +210,11 @@ func MaterialCatalystRequiredQty(matRank, targetRank int) int64 {
 // and whether Flash of Inspiration (100% instant finish) triggered.
 func CalculateInitialConceiveProgress(wisdomRealm, refineRealm, targetRealm, targetRank int) (float64, bool) {
 	mult := DeductionRealmMultiplier(wisdomRealm, refineRealm, targetRealm)
+	if targetRank <= 0 {
+		targetRank = 1
+	}
 	rankScale := math.Sqrt(float64(targetRank))
-	if rankScale <= 0 {
+	if math.IsNaN(rankScale) || rankScale <= 0 {
 		rankScale = 1.0
 	}
 

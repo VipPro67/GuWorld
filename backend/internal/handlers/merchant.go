@@ -607,8 +607,17 @@ func executeMerchantSale(tx *sql.Tx, player *models.Player, merchantID string, p
 			base *= pricing.RecipeCompletionFactor(rate)
 		}
 		var bought int
-		_ = tx.QueryRow(`SELECT bought FROM merchant_demand WHERE merchant_id=$1 AND item_id=$2 AND period_start=$3`,
-			merchantID, line.ItemID, periodStart).Scan(&bought)
+		if _, err := tx.Exec(`
+			INSERT INTO merchant_demand (merchant_id, item_id, period_start, bought)
+			VALUES ($1,$2,$3,0)
+			ON CONFLICT (merchant_id, item_id, period_start) DO NOTHING`,
+			merchantID, line.ItemID, periodStart); err != nil {
+			return 0, 0, nil, nil, false, err
+		}
+		if err := tx.QueryRow(`SELECT bought FROM merchant_demand WHERE merchant_id=$1 AND item_id=$2 AND period_start=$3 FOR UPDATE`,
+			merchantID, line.ItemID, periodStart).Scan(&bought); err != nil && err != sql.ErrNoRows {
+			return 0, 0, nil, nil, false, err
+		}
 		if profile.QuotaPerItem > 0 {
 			remaining := int64(profile.QuotaPerItem - bought)
 			if remaining <= 0 {
@@ -629,10 +638,12 @@ func executeMerchantSale(tx *sql.Tx, player *models.Player, merchantID string, p
 			removed := int64(0)
 			newInv := models.GuInventory{}
 			for _, gu := range player.GuInventory {
-				if gu.GuID == line.ItemID && !gu.IsVital && !gu.Equipped && gu.Status != "DEAD" && removed < line.Quantity {
-					removed++
-					removedGuIDs = append(removedGuIDs, gu.InstanceID)
-					continue
+				if gu.GuID == line.ItemID && gu.Rank == sellRank && !gu.IsVital && !gu.Equipped && gu.Status != "DEAD" && removed < line.Quantity {
+					if locked, lerr := isGuLockedInTx(tx, gu.InstanceID); lerr == nil && !locked {
+						removed++
+						removedGuIDs = append(removedGuIDs, gu.InstanceID)
+						continue
+					}
 				}
 				newInv = append(newInv, gu)
 			}
@@ -782,6 +793,27 @@ func SellToMerchant(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Đạo hữu không ở cùng khu vực với thương nhân này"})
 		return
 	}
+	var mx, my int
+	var mProfileID string
+	var mKind string
+	if err := tx.QueryRow(`
+		SELECT m.x, m.y, m.profile_id, COALESCE(p.kind, 'ROAMING')
+		FROM merchants m
+		LEFT JOIN merchant_profiles p ON p.id = m.profile_id
+		WHERE m.id = $1 AND m.is_active AND (m.expires_at IS NULL OR m.expires_at > NOW())
+	`, req.MerchantID).Scan(&mx, &my, &mProfileID, &mKind); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Thương nhân không tồn tại hoặc đã rời đi"})
+		return
+	}
+	radius := roamingTradeRadius
+	if mKind == "FIXED" || mProfileID == "tan_thu_merchant" {
+		radius = 15
+	}
+	dx, dy := mx-player.X, my-player.Y
+	if dx*dx+dy*dy > radius*radius {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Đạo hữu cần lại gần thương nhân hơn để giao dịch"})
+		return
+	}
 	primeval, immortal, summaries, removedGuIDs, guSold, err := executeMerchantSale(tx, &player, req.MerchantID, &profile, req.Items)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -876,13 +908,28 @@ func BuyFromMerchant(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Đạo hữu đã rơi vào cõi chết, không thể giao dịch!"})
 		return
 	}
-	var regionID string
-	if err := tx.QueryRow(`SELECT region_id FROM merchants WHERE id=$1 AND is_active`, req.MerchantID).Scan(&regionID); err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Thương nhân không tồn tại"})
+	var regionID, mProfileID, mKind string
+	var mx, my int
+	if err := tx.QueryRow(`
+		SELECT m.region_id, m.x, m.y, m.profile_id, COALESCE(p.kind, 'ROAMING')
+		FROM merchants m
+		LEFT JOIN merchant_profiles p ON p.id = m.profile_id
+		WHERE m.id = $1 AND m.is_active AND (m.expires_at IS NULL OR m.expires_at > NOW())
+	`, req.MerchantID).Scan(&regionID, &mx, &my, &mProfileID, &mKind); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Thương nhân không tồn tại hoặc đã rời đi"})
 		return
 	}
 	if regionID != player.CurrentRegion {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Đạo hữu không ở cùng khu vực với thương nhân này"})
+		return
+	}
+	radius := roamingTradeRadius
+	if mKind == "FIXED" || mProfileID == "tan_thu_merchant" {
+		radius = 15
+	}
+	dx, dy := mx-player.X, my-player.Y
+	if dx*dx+dy*dy > radius*radius {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Đạo hữu cần lại gần thương nhân hơn để giao dịch"})
 		return
 	}
 

@@ -51,8 +51,29 @@ func daoMarkGainMultiplierTx(tx *sql.Tx, playerID string) float64 {
 	return 1.0 + gamefx.Get(&models.Player{CharacterState: models.CharacterState{Constitution: constitution}}).DaoMarkGainBonus
 }
 
+func addInt64Capped(a, b int64) int64 {
+	if b > 0 && a > math.MaxInt64-b {
+		return math.MaxInt64
+	}
+	if b < 0 && a < math.MinInt64-b {
+		return math.MinInt64
+	}
+	return a + b
+}
+
+func scaleInt64Capped(amount int64, mult float64) int64 {
+	if amount <= 0 || math.IsNaN(mult) || math.IsInf(mult, 0) || mult <= 0 {
+		return 0
+	}
+	scaled := float64(amount) * mult
+	if scaled >= float64(math.MaxInt64) {
+		return math.MaxInt64
+	}
+	return int64(scaled)
+}
+
 func addDaoMarksTx(tx *sql.Tx, playerID string, path string, amount int64) error {
-	amount = int64(float64(amount) * daoMarkGainMultiplierTx(tx, playerID))
+	amount = scaleInt64Capped(amount, daoMarkGainMultiplierTx(tx, playerID))
 	var daoJSON []byte
 	err := tx.QueryRow(`SELECT COALESCE(dao_marks, '{}'::jsonb) FROM immortal_apertures WHERE player_id = $1 FOR UPDATE`, playerID).Scan(&daoJSON)
 	if err != nil {
@@ -65,7 +86,7 @@ func addDaoMarksTx(tx *sql.Tx, playerID string, path string, amount int64) error
 			return err
 		}
 	}
-	daoMap[path] += amount
+	daoMap[path] = addInt64Capped(daoMap[path], amount)
 
 	daoJSON, err = json.Marshal(daoMap)
 	if err != nil {
@@ -78,9 +99,6 @@ func addDaoMarksTx(tx *sql.Tx, playerID string, path string, amount int64) error
 
 func addMultipleDaoMarksTx(tx *sql.Tx, playerID string, rewards map[string]int64) (models.DaoMarksMap, error) {
 	mult := daoMarkGainMultiplierTx(tx, playerID)
-	for path, amount := range rewards {
-		rewards[path] = int64(float64(amount) * mult)
-	}
 	var daoJSON []byte
 	err := tx.QueryRow(`SELECT COALESCE(dao_marks, '{}'::jsonb) FROM immortal_apertures WHERE player_id = $1 FOR UPDATE`, playerID).Scan(&daoJSON)
 	if err != nil {
@@ -94,7 +112,9 @@ func addMultipleDaoMarksTx(tx *sql.Tx, playerID string, rewards map[string]int64
 		}
 	}
 	for path, amount := range rewards {
-		daoMap[path] += amount
+		scaled := scaleInt64Capped(amount, mult)
+		rewards[path] = scaled
+		daoMap[path] = addInt64Capped(daoMap[path], scaled)
 	}
 
 	daoJSON, err = json.Marshal(daoMap)

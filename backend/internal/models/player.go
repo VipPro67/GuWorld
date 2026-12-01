@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -646,6 +647,13 @@ func (d *DaoMarksMap) UnmarshalJSON(b []byte) error {
 	}
 	res := make(DaoMarksMap, len(raw))
 	for k, v := range raw {
+		if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+			continue
+		}
+		if v >= float64(math.MaxInt64) {
+			res[k] = math.MaxInt64
+			continue
+		}
 		res[k] = int64(v)
 	}
 	*d = res
@@ -690,6 +698,13 @@ func (p *PathMasteriesMap) UnmarshalJSON(b []byte) error {
 	}
 	res := make(PathMasteriesMap, len(raw))
 	for k, v := range raw {
+		if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+			continue
+		}
+		if v >= float64(math.MaxInt) {
+			res[k] = math.MaxInt
+			continue
+		}
 		res[k] = int(v)
 	}
 	*p = res

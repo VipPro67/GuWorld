@@ -263,13 +263,18 @@ func spawnRoamingMerchant(ctx context.Context, tx *sql.Tx, zone roamingRegionCan
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO merchant_stock (merchant_id, item_id, rank, price, stock, sort_order)
 		SELECT $1, p.id, p.rank,
-		       GREATEST(0.001, COALESCE(NULLIF(p.base_price,0),1) * $3),
+		       GREATEST(0.001, (
+		           CASE WHEN p.base_price > 0 THEN p.base_price
+		                WHEN p.is_gu THEN (CASE p.rank WHEN 2 THEN 1000 WHEN 3 THEN 4000 WHEN 4 THEN 22000 WHEN 5 THEN 250000 ELSE 250 END)
+		                ELSE (CASE p.rank WHEN 2 THEN 8 WHEN 3 THEN 35 WHEN 4 THEN 200 WHEN 5 THEN 2000 ELSE 2 END)
+		           END
+		       ) * $3),
 		       (1 + floor(random()*5))::int, 0
 		FROM (
-			SELECT g.id, g.rank, g.base_price FROM gu_dictionary g
+			SELECT g.id, g.rank, g.base_price, TRUE AS is_gu FROM gu_dictionary g
 			WHERE g.rank < 6 AND COALESCE(g.rarity,0) < 6
 			UNION
-			SELECT i.id, COALESCE(i.rank,1), i.base_price
+			SELECT i.id, COALESCE(i.rank,1), i.base_price, FALSE AS is_gu
 			FROM gu_dictionary g
 			JOIN LATERAL jsonb_array_elements_text(g.food_types) f(fid) ON TRUE
 			JOIN item_dictionary i ON i.id = f.fid

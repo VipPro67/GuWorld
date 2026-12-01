@@ -1,9 +1,21 @@
 package handlers
 
 import (
+	"math"
+
 	"github.com/vippro67/GuWorld/backend/internal/gamefx"
 	"github.com/vippro67/GuWorld/backend/internal/models"
 )
+
+func addIntCapped(a, b int) int {
+	if b > 0 && a > math.MaxInt-b {
+		return math.MaxInt
+	}
+	if b < 0 && a < math.MinInt-b {
+		return math.MinInt
+	}
+	return a + b
+}
 
 // applyPathMasteryGain adds Chân Ý points to a path. For mortal sources (sourceRank < 6),
 // it respects the per-battle cap (gamefx.PathMasteryBattleGainLimit(rank)).
@@ -16,7 +28,7 @@ func applyPathMasteryGain(player *models.Player, path string, gain int, sourceRa
 		return 0
 	}
 	if player.ActiveCombat == nil || sourceRank >= 6 {
-		player.PathMasteries[path] += gain
+		player.PathMasteries[path] = addIntCapped(player.PathMasteries[path], gain)
 		return gain
 	}
 	capLimit := gamefx.PathMasteryBattleGainLimit(player.Rank)
@@ -27,7 +39,7 @@ func applyPathMasteryGain(player *models.Player, path string, gain int, sourceRa
 	if gain > remaining {
 		gain = remaining
 	}
-	player.ActiveCombat.PathMasteryGained += gain
-	player.PathMasteries[path] += gain
+	player.ActiveCombat.PathMasteryGained = addIntCapped(player.ActiveCombat.PathMasteryGained, gain)
+	player.PathMasteries[path] = addIntCapped(player.PathMasteries[path], gain)
 	return gain
 }

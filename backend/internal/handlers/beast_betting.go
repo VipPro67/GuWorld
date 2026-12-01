@@ -262,6 +262,7 @@ func replayUnfinishedRounds() {
 		FROM beast_betting_rounds
 		WHERE created_at < $1 AND status != 'FINISHED'
 		ORDER BY created_at ASC
+		FOR UPDATE SKIP LOCKED
 	`, currentHour)
 	if err != nil {
 		logger.S.Errorf("beast_betting: replay query failed: %v", err)
@@ -365,6 +366,7 @@ func resolveAndAdvance() {
 		FROM beast_betting_rounds
 		WHERE created_at < $1 AND status != 'FINISHED'
 		ORDER BY created_at ASC
+		FOR UPDATE SKIP LOCKED
 	`, currentHour)
 	if err != nil {
 		logger.S.Errorf("beast_betting: resolve query failed: %v", err)
@@ -537,7 +539,7 @@ func resolveRound(tx *sql.Tx, r *BettingRound) (bool, error) {
 				matchedPortion = 0
 			}
 
-			profit := math.Round(matchedPortion) // round profit to nearest integer
+			profit := math.Floor(matchedPortion) // floor profit so rounding never mints extra stones
 			payout = b.Amount + profit
 			note = fmt.Sprintf("Thưởng thắng cược Đấu Thú vòng %s", r.CreatedAt.Format("15:00 02/01"))
 			txType = "EXCHANGE"
@@ -748,6 +750,11 @@ func PlaceBeastBet(c *gin.Context) {
 
 	r, err := getOrCreateCurrentRound(tx, time.Now())
 	if err != nil {
+		httperr.Respond(c, httperr.Internal(err.Error(), err))
+		return
+	}
+
+	if err := tx.QueryRow(`SELECT status FROM beast_betting_rounds WHERE id = $1 FOR UPDATE`, r.ID).Scan(&r.Status); err != nil {
 		httperr.Respond(c, httperr.Internal(err.Error(), err))
 		return
 	}

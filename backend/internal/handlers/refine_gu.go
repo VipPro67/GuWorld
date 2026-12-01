@@ -162,6 +162,15 @@ func RefineGu(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": "Có Cổ nguyên liệu đang bị giữ trong phiên luyện khác!", "code": "REFINE_GU_LOCKED"})
 		return
 	}
+	for _, instID := range req.SelectedGuInstanceIDs {
+		if reserved, resErr := guHasActiveProductReservation(tx, strings.TrimSpace(instID)); resErr != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi hệ thống khi kiểm tra Cổ đang được công trình giữ chỗ", resErr))
+			return
+		} else if reserved {
+			c.JSON(http.StatusConflict, gin.H{"error": "Có Cổ nguyên liệu đang được Sát Chiêu, Tiên Cổ Ốc hoặc Truyền Tống Trận giữ chỗ!"})
+			return
+		}
+	}
 
 	// Tiên cổ là duy nhất: xác định trước khi tính tỉ lệ để pity không giúp
 	// tăng tỉ lệ cho một lần luyện chắc chắn thất bại vì Cổ đã tồn tại.

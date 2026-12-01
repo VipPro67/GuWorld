@@ -251,14 +251,16 @@ func ExtractCustomGuFragments(c *gin.Context) {
 		guRank   int
 		equipped bool
 		isVital  bool
+		isLocked bool
 		state    string
 	)
+	instID := strings.TrimSpace(req.GuInstanceID)
 	err = tx.QueryRow(`
-		SELECT gu_id, COALESCE(rank, gu_rank), equipped, is_vital, state
+		SELECT gu_id, COALESCE(rank, gu_rank), equipped, is_vital, is_locked, state
 		FROM player_gu
 		WHERE id = $1 AND player_id = $2
 		FOR UPDATE
-	`, strings.TrimSpace(req.GuInstanceID), playerID).Scan(&guID, &guRank, &equipped, &isVital, &state)
+	`, instID, playerID).Scan(&guID, &guRank, &equipped, &isVital, &isLocked, &state)
 	if err == sql.ErrNoRows {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Không tìm thấy Cổ trùng trong túi"})
 		return
@@ -272,6 +274,19 @@ func ExtractCustomGuFragments(c *gin.Context) {
 	}
 	if equipped {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Hãy tháo trang bị Cổ trùng trước khi nghiền"})
+		return
+	}
+	if isLocked {
+		c.JSON(http.StatusConflict, gin.H{"error": "Cổ trùng đang bị khóa trong phiên luyện hoặc giao dịch"})
+		return
+	}
+	reserved, reservationErr := guHasActiveProductReservation(tx, instID)
+	if reservationErr != nil {
+		httperr.Respond(c, httperr.Internal("Không thể kiểm tra Cổ đang được công trình giữ chỗ", reservationErr))
+		return
+	}
+	if reserved {
+		c.JSON(http.StatusConflict, gin.H{"error": "Cổ đang được Sát Chiêu, Tiên Cổ Ốc hoặc Truyền Tống Trận giữ chỗ"})
 		return
 	}
 	if strings.EqualFold(state, "DEAD") {
@@ -694,6 +709,10 @@ func UnlockCustomGuRecipe(c *gin.Context) {
 	}
 	if playerRank <= 5 && targetRank >= 6 {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Phàm nhân chưa thể lĩnh ngộ Tiên Cổ Phương"})
+		return
+	}
+	if existing, err := RecipeSvc.Get(tx, playerID.String(), req.RecipeID); err == nil && existing != nil && existing.IsUnlocked {
+		c.JSON(http.StatusConflict, gin.H{"error": "Bạn đã lĩnh ngộ Bí Phương này rồi"})
 		return
 	}
 	masteries := models.PathMasteriesMap{}

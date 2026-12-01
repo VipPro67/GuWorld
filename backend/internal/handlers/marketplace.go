@@ -142,6 +142,10 @@ func CreateListing(c *gin.Context) {
 		}
 	}
 
+	if req.Quantity < 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Số lượng không hợp lệ"})
+		return
+	}
 	// Calculate quantity for upfront fee calculation
 	var effectiveQty int64 = req.Quantity
 	if req.ItemType == "Gu" {
@@ -157,7 +161,12 @@ func CreateListing(c *gin.Context) {
 		effectiveQty = 1
 	}
 
-	totalListedPrice := req.Price * float64(effectiveQty)
+	rawTotal := req.Price * float64(effectiveQty)
+	if math.IsNaN(rawTotal) || math.IsInf(rawTotal, 0) || rawTotal > pricing.MaxAmount {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Tổng giá trị niêm yết vượt quá giới hạn cho phép"})
+		return
+	}
+	totalListedPrice := pricing.Quantize(rawTotal)
 	upfrontFee := getUpfrontFee(req.ListingType, req.DurationHours, totalListedPrice)
 	if req.ListingType == "TRADE" {
 		upfrontFee = 0
@@ -605,7 +614,7 @@ func PlaceBid(c *gin.Context) {
 	}
 	neededAmount := req.Amount
 	if bidder.Valid && bidder.String == player.ID.String() {
-		neededAmount = req.Amount - current
+		neededAmount = pricing.Quantize(req.Amount - current)
 	}
 
 	// Check balance and deduct based on currency type
@@ -786,7 +795,12 @@ func BuyListing(c *gin.Context) {
 		return
 	}
 
-	totalPrice := float64(purchaseQty) * currentPrice
+	rawTotalPrice := float64(purchaseQty) * currentPrice
+	if math.IsNaN(rawTotalPrice) || math.IsInf(rawTotalPrice, 0) || rawTotalPrice > pricing.MaxAmount {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Tổng giá trị giao dịch vượt quá giới hạn"})
+		return
+	}
+	totalPrice := pricing.Quantize(rawTotalPrice)
 	if currency == "primeval" {
 		if buyer.PrimevalStones < totalPrice {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Không đủ Nguyên Thạch"})

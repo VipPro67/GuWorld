@@ -172,6 +172,9 @@ func execWithSavepoint(tx *sql.Tx, fn func() error) error {
 }
 
 func (s *InventoryService) AddItem(tx *sql.Tx, playerID, itemID, category string, quantity int64) error {
+	if quantity <= 0 {
+		return nil
+	}
 	return execWithSavepoint(tx, func() error {
 		var err error
 		if tx != nil {
@@ -387,6 +390,9 @@ func (s *InventoryService) bulkAddChunk(tx *sql.Tx, playerID, category string, i
 func (s *InventoryService) BulkRemoveItems(tx *sql.Tx, playerID, category string, items map[string]int64) error {
 	if len(items) == 0 {
 		return nil
+	}
+	if tx == nil {
+		return sql.ErrTxDone
 	}
 
 	ids := make([]string, 0, len(items))

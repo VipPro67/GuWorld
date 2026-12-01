@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"math"
+
 	"github.com/vippro67/GuWorld/backend/internal/gamefx"
 	"github.com/vippro67/GuWorld/backend/internal/models"
 )
@@ -26,9 +28,14 @@ func combatHumanQiReward(enemyRank int) float64 {
 
 // AddHumanQi increases a player's Nhân Khí and returns how much was actually gained.
 func AddHumanQi(player *models.Player, amount float64) float64 {
+	if math.IsNaN(amount) || math.IsInf(amount, 0) || amount <= 0 {
+		return 0
+	}
 	before := player.HumanQi
 	player.HumanQi += amount
-	if player.HumanQi > MaxHumanQi {
+	if player.HumanQi < 0 {
+		player.HumanQi = 0
+	} else if player.HumanQi > MaxHumanQi {
 		player.HumanQi = MaxHumanQi
 	}
 	return player.HumanQi - before

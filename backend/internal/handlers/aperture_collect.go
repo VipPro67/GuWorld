@@ -258,9 +258,9 @@ func RepairAllApertureNodes(c *gin.Context) {
 		return
 	}
 
-	// 3. Check player stones
+	// 3. Lock and check player stones
 	var stones int
-	err = tx.QueryRow(`SELECT FLOOR(immortal_stones)::BIGINT FROM players WHERE id = $1`, playerID).Scan(&stones)
+	err = tx.QueryRow(`SELECT FLOOR(immortal_stones)::BIGINT FROM players WHERE id = $1 FOR UPDATE`, playerID).Scan(&stones)
 	if err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi lấy số dư tài khoản", err))
 		return
@@ -273,7 +273,7 @@ func RepairAllApertureNodes(c *gin.Context) {
 
 	// 4. Deduct + repair
 	var newStones float64
-	if err := tx.QueryRow(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2 RETURNING immortal_stones`, totalCost, playerID).Scan(&newStones); err != nil {
+	if err := tx.QueryRow(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2 AND immortal_stones >= $1 RETURNING immortal_stones`, totalCost, playerID).Scan(&newStones); err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi khấu trừ Tiên Nguyên Thạch", err))
 		return
 	}

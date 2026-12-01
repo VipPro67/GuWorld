@@ -54,19 +54,24 @@ func ClaimReferralReward(c *gin.Context) {
 	}
 	defer tx.Rollback()
 
-	// 1. Check if a referral relationship exists
+	// 1. Check if a referral relationship exists and lock it FOR UPDATE
 	var refID uuid.UUID
-	var hasDeposited bool
+	var hasDeposited, isSuspicious bool
 	var depositAmountStones int64
 	var milestone1Rewarded, milestone2Rewarded, milestone3Rewarded, milestone4Rewarded, milestone5Rewarded bool
 
 	err = tx.QueryRow(`
-		SELECT id, has_deposited, deposit_amount_stones, milestone1_rewarded, milestone2_rewarded, milestone3_rewarded, milestone4_rewarded, milestone5_rewarded
+		SELECT id, has_deposited, COALESCE(is_suspicious, false), deposit_amount_stones, milestone1_rewarded, milestone2_rewarded, milestone3_rewarded, milestone4_rewarded, milestone5_rewarded
 		FROM referrals
 		WHERE referee_id = $1 AND referrer_id = $2
-	`, refereeUUID, playerID).Scan(&refID, &hasDeposited, &depositAmountStones, &milestone1Rewarded, &milestone2Rewarded, &milestone3Rewarded, &milestone4Rewarded, &milestone5Rewarded)
+		FOR UPDATE
+	`, refereeUUID, playerID).Scan(&refID, &hasDeposited, &isSuspicious, &depositAmountStones, &milestone1Rewarded, &milestone2Rewarded, &milestone3Rewarded, &milestone4Rewarded, &milestone5Rewarded)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Referral relationship not found or not your referee"})
+		return
+	}
+	if isSuspicious {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Mối quan hệ giới thiệu này bị đánh dấu trùng lặp IP/thiết bị, không đủ điều kiện nhận thưởng."})
 		return
 	}
 

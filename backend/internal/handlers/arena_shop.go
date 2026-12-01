@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"time"
 
@@ -159,9 +160,17 @@ func BuyArenaShopItem(c *gin.Context) {
 		return
 	}
 
+	if req.Quantity < 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Số lượng không hợp lệ"})
+		return
+	}
 	quantity := req.Quantity
-	if quantity <= 0 {
+	if quantity == 0 {
 		quantity = 1
+	}
+	if quantity > 10000 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Số lượng mỗi lần mua tối đa 10,000"})
+		return
 	}
 
 	authID, exists := middleware.GetPlayerID(c)
@@ -194,6 +203,15 @@ func BuyArenaShopItem(c *gin.Context) {
 		targetPrice, targetQty, targetStock, targetName = int64(auto.Price), 1, -1, auto.Name
 	}
 
+	if targetPrice < 0 || targetQty <= 0 || (targetPrice > 0 && quantity > math.MaxInt64/targetPrice) || quantity > math.MaxInt64/targetQty {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Số lượng hoặc giá vật phẩm không hợp lệ"})
+		return
+	}
+	if targetStock >= 0 && int64(targetStock) < quantity {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Vật phẩm trong Shop Đấu Trường đã hết hàng hoặc không đủ tồn kho"})
+		return
+	}
+
 	totalCost := targetPrice * quantity
 	totalQty := targetQty * quantity
 
@@ -208,6 +226,22 @@ func BuyArenaShopItem(c *gin.Context) {
 	if err != nil {
 		httperr.Respond(c, httperr.Internal("Failed to load player", err))
 		return
+	}
+
+	if targetStock >= 0 {
+		res, err := tx.Exec(`
+			UPDATE arena_shop_items
+			SET stock = stock - $1
+			WHERE id = $2 AND stock >= $1
+		`, quantity, req.ItemID)
+		if err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi cập nhật tồn kho Shop Đấu Trường", err))
+			return
+		}
+		if rows, _ := res.RowsAffected(); rows == 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Vật phẩm trong Shop Đấu Trường đã hết hàng hoặc không đủ tồn kho"})
+			return
+		}
 	}
 
 	// Deduct coins (atomic FOR UPDATE + check + deduct)
@@ -232,6 +266,9 @@ func BuyArenaShopItem(c *gin.Context) {
 	if err := tx.Commit(); err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi lưu giao dịch", err))
 		return
+	}
+	if targetStock >= 0 {
+		_ = cache.Delete("arena_shop_items")
 	}
 
 	auditlog.LogContext(c.Request.Context(), db.DB, auditlog.Entry{

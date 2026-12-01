@@ -111,22 +111,34 @@ func isImmortalCultivator(player *models.Player) bool {
 	return util.IsImmortalPlayer(player)
 }
 
-// normalizeEnergyPool adjusts the mana pool for immortal cultivators.
+// normalizeEnergyPool adjusts the mana pool for immortal cultivators and clamps negative mana.
 func normalizeEnergyPool(player *models.Player) bool {
+	changed := false
+	if math.IsNaN(player.CurrentMana) || math.IsInf(player.CurrentMana, 0) || player.CurrentMana < 0 {
+		player.CurrentMana = 0
+		changed = true
+	}
 	if !isImmortalCultivator(player) {
 		effMax := gamefx.EffectiveMaxMana(player)
+		if effMax < 0 {
+			effMax = 0
+		}
 		if player.CurrentMana > effMax {
 			player.CurrentMana = effMax
-			return true
+			changed = true
 		}
-		return false
+		return changed
 	}
 	unlimitedMaxMana := 99999999999.0
 	if player.MaxMana != unlimitedMaxMana {
 		player.MaxMana = unlimitedMaxMana
-		return true
+		changed = true
 	}
-	return false
+	if player.CurrentMana > unlimitedMaxMana {
+		player.CurrentMana = unlimitedMaxMana
+		changed = true
+	}
+	return changed
 }
 
 type automaticRegenRates struct {
@@ -177,6 +189,18 @@ func calculateAutomaticRegenRates(player *models.Player, essenceProd int) automa
 	if fx.DisableSoulRegen {
 		rates.soul = 0
 	}
+	if math.IsNaN(rates.mana) || math.IsInf(rates.mana, 0) || rates.mana < 0 {
+		rates.mana = 0
+	}
+	if math.IsNaN(rates.hp) || math.IsInf(rates.hp, 0) || rates.hp < 0 {
+		rates.hp = 0
+	}
+	if math.IsNaN(rates.thought) || math.IsInf(rates.thought, 0) || rates.thought < 0 {
+		rates.thought = 0
+	}
+	if math.IsNaN(rates.soul) || math.IsInf(rates.soul, 0) || rates.soul < 0 {
+		rates.soul = 0
+	}
 	return rates
 }
 
@@ -198,7 +222,7 @@ func applyProjectedStatus(player *models.Player, essenceProd int, timeRate float
 		poolChanged = true
 		equippedBonus := models.EquippedTimeSpeedBonus(player.GuInventory)
 		effectiveBase := player.TimeSpeedMultiplier + equippedBonus
-		if effectiveBase <= 0 {
+		if math.IsNaN(effectiveBase) || math.IsInf(effectiveBase, 0) || effectiveBase <= 0 {
 			effectiveBase = 1.0
 		}
 		effectiveMultiplier := effectiveBase
@@ -208,7 +232,13 @@ func applyProjectedStatus(player *models.Player, essenceProd int, timeRate float
 		subjectiveSeconds := secondsPassed * effectiveMultiplier
 		earnedMana := (subjectiveSeconds / 3600.0) * rates.mana
 		effMaxMana := gamefx.EffectiveMaxMana(player)
+		if effMaxMana < 0 {
+			effMaxMana = 0
+		}
 		newMana := player.CurrentMana + earnedMana
+		if newMana < 0 {
+			newMana = 0
+		}
 		if newMana > effMaxMana {
 			newMana = effMaxMana
 		}
@@ -220,6 +250,9 @@ func applyProjectedStatus(player *models.Player, essenceProd int, timeRate float
 		if player.HP > 0 && player.HP < effMaxHP {
 			earnedHP := (secondsPassed * effectiveBase / 3600.0) * player.HPRegenRate
 			newHP := player.HP + earnedHP
+			if newHP < 0 {
+				newHP = 0
+			}
 			if newHP > effMaxHP {
 				newHP = effMaxHP
 			}
@@ -232,10 +265,15 @@ func applyProjectedStatus(player *models.Player, essenceProd int, timeRate float
 		if player.SoulHP < player.MaxSoul {
 			soulRegenPerHour := player.SoulRegenRate
 			earnedSoulFloat := (secondsPassed * effectiveBase / 3600.0) * soulRegenPerHour
-			earnedSoulInt := int(earnedSoulFloat)
-			fraction := earnedSoulFloat - float64(earnedSoulInt)
-			if fraction > 0 && rand.Float64() < fraction {
-				earnedSoulInt += 1
+			var earnedSoulInt int
+			if earnedSoulFloat >= float64(player.MaxSoul-player.SoulHP) {
+				earnedSoulInt = player.MaxSoul - player.SoulHP
+			} else if earnedSoulFloat > 0 {
+				earnedSoulInt = int(earnedSoulFloat)
+				fraction := earnedSoulFloat - float64(earnedSoulInt)
+				if fraction > 0 && rand.Float64() < fraction {
+					earnedSoulInt += 1
+				}
 			}
 			if earnedSoulInt > 0 {
 				player.SoulHP += earnedSoulInt
@@ -249,6 +287,9 @@ func applyProjectedStatus(player *models.Player, essenceProd int, timeRate float
 		if player.CurrentThought < player.MaxThought {
 			earnedThought := (secondsPassed * effectiveBase / 3600.0) * rates.thought
 			newThought := player.CurrentThought + earnedThought
+			if newThought < 0 {
+				newThought = 0
+			}
 			if newThought > player.MaxThought {
 				newThought = player.MaxThought
 			}

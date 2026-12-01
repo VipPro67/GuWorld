@@ -247,7 +247,7 @@ func addDaoMarksEffect(tx *sql.Tx, player *models.Player, item models.ItemSpec, 
 	if player.DaoMarks == nil {
 		player.DaoMarks = make(models.DaoMarksMap)
 	}
-	player.DaoMarks[path] += int64(val)
+	player.DaoMarks[path] = addInt64Capped(player.DaoMarks[path], scaleInt64Capped(1, val))
 	return fmt.Sprintf("Đạo hữu sử dụng %s, gia tăng %.0f Đạo Ngân [%s]!", item.Name, val, strings.ToUpper(path)), nil
 }
 
@@ -393,10 +393,13 @@ func maxRankEffect(tx *sql.Tx, player *models.Player, item models.ItemSpec, val 
 }
 
 func soulBoostEffect(tx *sql.Tx, player *models.Player, item models.ItemSpec, val float64) (string, error) {
+	if math.IsNaN(val) || math.IsInf(val, 0) || val <= 0 {
+		return "", nil
+	}
 	if player.DaoMarks == nil {
 		player.DaoMarks = make(models.DaoMarksMap)
 	}
-	player.DaoMarks["soul"] += int64(val)
+	player.DaoMarks["soul"] = addInt64Capped(player.DaoMarks["soul"], scaleInt64Capped(1, val))
 	return fmt.Sprintf("Hồn phách của đạo hữu được tráng kiện (+%.0f điểm Hồn lực).", val), nil
 }
 

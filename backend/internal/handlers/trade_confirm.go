@@ -117,6 +117,13 @@ func UpdateTradeOffer(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không thể giao dịch Cổ trùng đang trang bị: %s", targetGu.GuID)})
 			return
 		}
+		if locked, lerr := isGuLockedInTx(tx, instID); lerr != nil {
+			httperr.Respond(c, httperr.Internal("Không thể kiểm tra trạng thái khóa của Cổ trùng", lerr))
+			return
+		} else if locked {
+			c.JSON(http.StatusConflict, gin.H{"error": fmt.Sprintf("Không thể giao dịch Cổ trùng đang bị khóa: %s", targetGu.GuID)})
+			return
+		}
 		reserved, reservationErr := guHasActiveProductReservation(tx, instID)
 		if reservationErr != nil {
 			httperr.Respond(c, httperr.Internal("Không thể kiểm tra Cổ đang được công trình giữ chỗ", reservationErr))
@@ -151,6 +158,9 @@ func UpdateTradeOffer(c *gin.Context) {
 		if err != nil || existing == nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Bạn không sở hữu Bí phương: %s", recipeID)})
 			return
+		}
+		if rate > existing.CompletionRate {
+			offer.Recipes[recipeID] = existing.CompletionRate
 		}
 	}
 
@@ -454,6 +464,13 @@ func ConfirmTrade(c *gin.Context) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": "Không thể giao dịch Cổ trùng đang trang bị"})
 				return
 			}
+			if locked, lerr := isGuLockedInTx(tx, instID); lerr != nil {
+				httperr.Respond(c, httperr.Internal("Không thể kiểm tra trạng thái khóa của Cổ trùng", lerr))
+				return
+			} else if locked {
+				c.JSON(http.StatusConflict, gin.H{"error": "Không thể giao dịch Cổ trùng đang bị khóa"})
+				return
+			}
 			// Add to receiver
 			receiver.GuInventory = append(receiver.GuInventory, sender.GuInventory[idx])
 			// Remove from sender
@@ -509,6 +526,13 @@ func ConfirmTrade(c *gin.Context) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": "Không thể giao dịch Cổ trùng đang trang bị"})
 				return
 			}
+			if locked, lerr := isGuLockedInTx(tx, instID); lerr != nil {
+				httperr.Respond(c, httperr.Internal("Không thể kiểm tra trạng thái khóa của Cổ trùng", lerr))
+				return
+			} else if locked {
+				c.JSON(http.StatusConflict, gin.H{"error": "Không thể giao dịch Cổ trùng đang bị khóa"})
+				return
+			}
 			// Add to sender
 			sender.GuInventory = append(sender.GuInventory, receiver.GuInventory[idx])
 			// Remove from receiver
@@ -551,14 +575,24 @@ func ConfirmTrade(c *gin.Context) {
 		// be equipped or vital (validated above), so ownership is the only change;
 		// this avoids rewriting both players' entire Gu inventories.
 		for _, instID := range senderOffer.Gus {
-			if _, err := tx.Exec(`UPDATE player_gu SET player_id = $1, updated_at = NOW() WHERE id = $2`, receiver.ID, instID); err != nil {
+			res, err := tx.Exec(`UPDATE player_gu SET player_id = $1, updated_at = NOW() WHERE id = $2 AND player_id = $3 AND NOT is_locked`, receiver.ID, instID, sender.ID)
+			if err != nil {
 				httperr.Respond(c, httperr.Internal("Không thể chuyển Cổ trùng trong giao dịch", err))
+				return
+			}
+			if rows, _ := res.RowsAffected(); rows != 1 {
+				c.JSON(http.StatusConflict, gin.H{"error": "Trạng thái Cổ trùng đã thay đổi, vui lòng thử lại"})
 				return
 			}
 		}
 		for _, instID := range receiverOffer.Gus {
-			if _, err := tx.Exec(`UPDATE player_gu SET player_id = $1, updated_at = NOW() WHERE id = $2`, sender.ID, instID); err != nil {
+			res, err := tx.Exec(`UPDATE player_gu SET player_id = $1, updated_at = NOW() WHERE id = $2 AND player_id = $3 AND NOT is_locked`, sender.ID, instID, receiver.ID)
+			if err != nil {
 				httperr.Respond(c, httperr.Internal("Không thể chuyển Cổ trùng trong giao dịch", err))
+				return
+			}
+			if rows, _ := res.RowsAffected(); rows != 1 {
+				c.JSON(http.StatusConflict, gin.H{"error": "Trạng thái Cổ trùng đã thay đổi, vui lòng thử lại"})
 				return
 			}
 		}

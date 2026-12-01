@@ -13,12 +13,20 @@ package pricing
 
 import "math"
 
-// Quantize rounds currency to its smallest supported unit (0.001).
-func Quantize(value float64) float64 { return math.Round(value*1000) / 1000 }
+// MaxAmount is the maximum finite currency amount supported without precision loss.
+const MaxAmount = 1e15
 
-// IsValidAmount checks that a value is finite and aligned to 0.001.
+// Quantize rounds currency to its smallest supported unit (0.001).
+func Quantize(value float64) float64 {
+	if math.IsNaN(value) || math.IsInf(value, 0) {
+		return 0
+	}
+	return math.Round(value*1000) / 1000
+}
+
+// IsValidAmount checks that a value is finite, within safe precision bounds, and aligned to 0.001.
 func IsValidAmount(value float64) bool {
-	return !math.IsNaN(value) && !math.IsInf(value, 0) && math.Abs(value-Quantize(value)) < 1e-9
+	return !math.IsNaN(value) && !math.IsInf(value, 0) && math.Abs(value) <= MaxAmount && math.Abs(value-Quantize(value)) < 1e-9
 }
 
 // ---- Ratios ----------------------------------------------------------------

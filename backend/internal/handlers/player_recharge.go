@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/vippro67/GuWorld/backend/internal/db"
+	"github.com/vippro67/GuWorld/backend/internal/gamefx"
 	"github.com/vippro67/GuWorld/backend/internal/middleware"
 	"github.com/vippro67/GuWorld/backend/internal/models"
 	"github.com/vippro67/GuWorld/backend/internal/playerstate"
@@ -45,12 +46,26 @@ func RechargeWithStones(c *gin.Context) {
 		// Cổ Tiên (Rank 6+) sử dụng Tiên Nguyên Thạch, không nạp bằng Nguyên Thạch phàm tục
 		if player.Rank >= 6 {
 			isImmortal = true
-			if player.ImmortalStones < float64(req.Stones) {
+			if player.CurrentMana >= player.MaxMana {
+				return NewMutationError(http.StatusBadRequest, "Tiên nguyên đã đầy, không cần nạp thêm.")
+			}
+
+			perStoneGain := 1.0 / math.Pow(100, float64(player.Rank-6))
+			neededMana := player.MaxMana - player.CurrentMana
+			maxUsable := math.Ceil(neededMana / perStoneGain)
+
+			stonesToUse = int64(req.Stones)
+			if maxUsable < float64(math.MaxInt64) && float64(stonesToUse) > maxUsable {
+				stonesToUse = int64(maxUsable)
+			}
+			if stonesToUse <= 0 {
+				stonesToUse = 1
+			}
+			if player.ImmortalStones < float64(stonesToUse) {
 				return NewMutationError(http.StatusBadRequest, "Đạo hữu không đủ Tiên Nguyên Thạch.")
 			}
 
-			stonesToUse = int64(req.Stones)
-			manaGain = float64(stonesToUse) / math.Pow(100, float64(player.Rank-6))
+			manaGain = float64(stonesToUse) * perStoneGain
 			player.CurrentMana += manaGain
 			player.ImmortalStones -= float64(stonesToUse)
 			if player.CurrentMana > player.MaxMana {
@@ -62,7 +77,11 @@ func RechargeWithStones(c *gin.Context) {
 			return nil
 		}
 
-		if player.CurrentMana >= player.MaxMana {
+		effMaxMana := gamefx.EffectiveMaxMana(player)
+		if effMaxMana <= 0 {
+			effMaxMana = player.MaxMana
+		}
+		if player.CurrentMana >= effMaxMana {
 			return NewMutationError(http.StatusBadRequest, "Chân nguyên đã đầy, không cần nạp thêm.")
 		}
 
@@ -71,11 +90,11 @@ func RechargeWithStones(c *gin.Context) {
 		rankMultiplier := math.Pow(10.0, float64(player.Rank-1))
 		manaPerStone := baseManaPerStone / (rankMultiplier * subRankMultiplier)
 
-		neededMana := player.MaxMana - player.CurrentMana
+		neededMana := effMaxMana - player.CurrentMana
 		maxUsableStones := math.Ceil(neededMana / manaPerStone)
 
 		stonesToUse = int64(req.Stones)
-		if float64(stonesToUse) > maxUsableStones {
+		if maxUsableStones < float64(math.MaxInt64) && float64(stonesToUse) > maxUsableStones {
 			stonesToUse = int64(maxUsableStones)
 		}
 
@@ -84,9 +103,9 @@ func RechargeWithStones(c *gin.Context) {
 		}
 
 		addedMana = float64(stonesToUse) * manaPerStone
-		if player.CurrentMana+addedMana > player.MaxMana {
-			addedMana = player.MaxMana - player.CurrentMana
-			player.CurrentMana = player.MaxMana
+		if player.CurrentMana+addedMana > effMaxMana {
+			addedMana = effMaxMana - player.CurrentMana
+			player.CurrentMana = effMaxMana
 		} else {
 			player.CurrentMana += addedMana
 		}

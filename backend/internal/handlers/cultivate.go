@@ -96,19 +96,26 @@ func BreakWall(c *gin.Context) {
 		// Base success chance and progress calculation
 		manaRatio := req.ManaSpend / math.Max(1.0, gamefx.EffectiveMaxMana(player))
 		progressGain := manaRatio * (0.2 + 0.3*aptMul) / (float64(player.Rank) + float64(player.SubRank)/4.0)
-		progressGain *= (1.0 + gamefx.Get(player).CultivationEfficiencyBonus)
+		effBonus := math.Max(0.0, 1.0+gamefx.Get(player).CultivationEfficiencyBonus)
+		progressGain *= effBonus
 
 		if player.ApertureStress >= 80.0 {
 			progressGain *= 0.25
 		}
 
 		player.WallProgress += progressGain
-		if player.WallProgress > 1.0 {
+		if player.WallProgress < 0.0 {
+			player.WallProgress = 0.0
+		} else if player.WallProgress > 1.0 {
 			player.WallProgress = 1.0
 		}
 		isFull := player.WallProgress >= 1.0
 		stressGain := math.Min(10.0, req.ManaSpend/10.0)
-		player.ApertureStress += stressGain * (1.0 + gamefx.Get(player).ApertureStressBonus)
+		stressMult := math.Max(0.0, 1.0+gamefx.Get(player).ApertureStressBonus)
+		player.ApertureStress += stressGain * stressMult
+		if player.ApertureStress < 0.0 {
+			player.ApertureStress = 0.0
+		}
 		player.LastCultivateTime = time.Now()
 
 		if player.ApertureStress >= 100.0 {
@@ -287,6 +294,11 @@ func UseRelicGu(c *gin.Context) {
 		return
 	}
 
+	// Instant advancement (capped at mortal peak 5.4; Rank 6+ requires Ascension)
+	if player.Rank >= 6 || (player.Rank == 5 && player.SubRank >= 4) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Đã đạt đỉnh phong Ngũ Chuyển, không thể dùng Xá Lợi Cổ đột phá tiếp!"})
+		return
+	}
 	// Consume relic
 	_, cat, _ := InventorySvc.GetQuantityInAnyCategory(tx, player.ID.String(), req.RelicKey, "materials", "consumables", "other")
 	if cat == "" {

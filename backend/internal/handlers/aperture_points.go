@@ -2661,7 +2661,7 @@ func UpgradeAperturePoint(c *gin.Context) {
 
 	upgradeCost := int(float64(templateUpgradeBase) * float64(pt.Level) * 1.5)
 	var stones int
-	if err := tx.QueryRow(`SELECT FLOOR(immortal_stones)::BIGINT FROM players WHERE id = $1`, playerID).Scan(&stones); err != nil {
+	if err := tx.QueryRow(`SELECT FLOOR(immortal_stones)::BIGINT FROM players WHERE id = $1 FOR UPDATE`, playerID).Scan(&stones); err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi lấy số dư tài khoản", err))
 		return
 	}
@@ -2670,7 +2670,7 @@ func UpgradeAperturePoint(c *gin.Context) {
 		return
 	}
 	var newStones float64
-	if err := tx.QueryRow(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2 RETURNING immortal_stones`, upgradeCost, playerID).Scan(&newStones); err != nil {
+	if err := tx.QueryRow(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2 AND immortal_stones >= $1 RETURNING immortal_stones`, upgradeCost, playerID).Scan(&newStones); err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi khấu trừ Tiên Nguyên Thạch", err))
 		return
 	}
@@ -2800,6 +2800,10 @@ func AssignWorkerToPoint(c *gin.Context) {
 		) AS w
 	`, req.VariantHumanID, pointID).Scan(&assignedElsewhere); err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi cơ sở dữ liệu", err))
+		return
+	}
+	if req.AssignedPopulation < 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Số lượng lao động không hợp lệ"})
 		return
 	}
 	if assignedElsewhere+req.AssignedPopulation > vhPop {

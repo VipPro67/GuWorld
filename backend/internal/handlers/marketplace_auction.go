@@ -83,22 +83,56 @@ func settleAuction(auctionID string, sellerID uuid.UUID, highestBidderID sql.Nul
 	}
 	defer tx.Rollback()
 
-	seller, err := evaluateManaTx(tx, sellerID)
-	if err != nil {
+	var currentStatus string
+	if err := tx.QueryRow(`SELECT status FROM auction WHERE id=$1 FOR UPDATE SKIP LOCKED`, auctionID).Scan(&currentStatus); err != nil {
+		if err == sql.ErrNoRows {
+			return nil
+		}
 		return err
 	}
-	sellerBefore := append(models.GuInventory(nil), seller.GuInventory...)
+	if currentStatus != "ACTIVE" {
+		return nil
+	}
 
+	var seller, buyer models.Player
 	if highestBidderID.Valid {
 		buyerID, err := uuid.Parse(highestBidderID.String)
 		if err != nil {
 			return err
 		}
-
-		buyer, err := evaluateManaTx(tx, buyerID)
+		if sellerID.String() <= buyerID.String() {
+			seller, err = evaluateManaTx(tx, sellerID)
+			if err != nil {
+				return err
+			}
+			if buyerID != sellerID {
+				buyer, err = evaluateManaTx(tx, buyerID)
+				if err != nil {
+					return err
+				}
+			} else {
+				buyer = seller
+			}
+		} else {
+			buyer, err = evaluateManaTx(tx, buyerID)
+			if err != nil {
+				return err
+			}
+			seller, err = evaluateManaTx(tx, sellerID)
+			if err != nil {
+				return err
+			}
+		}
+	} else {
+		seller, err = evaluateManaTx(tx, sellerID)
 		if err != nil {
 			return err
 		}
+	}
+	sellerBefore := append(models.GuInventory(nil), seller.GuInventory...)
+
+	if highestBidderID.Valid {
+		buyerID := buyer.ID
 		buyerBefore := append(models.GuInventory(nil), buyer.GuInventory...)
 
 		// ResourcePoint: rebind the point into the buyer's aperture before
@@ -137,7 +171,7 @@ func settleAuction(auctionID string, sellerID uuid.UUID, highestBidderID sql.Nul
 			return err
 		}
 
-		if _, err := tx.Exec(`UPDATE auction SET status='COMPLETED' WHERE id=$1`, auctionID); err != nil {
+		if _, err := tx.Exec(`UPDATE auction SET status='COMPLETED' WHERE id=$1 AND status='ACTIVE'`, auctionID); err != nil {
 			return err
 		}
 
@@ -162,7 +196,7 @@ func settleAuction(auctionID string, sellerID uuid.UUID, highestBidderID sql.Nul
 				return err
 			}
 		}
-		if _, err := tx.Exec(`UPDATE auction SET status='CANCELLED' WHERE id=$1`, auctionID); err != nil {
+		if _, err := tx.Exec(`UPDATE auction SET status='CANCELLED' WHERE id=$1 AND status='ACTIVE'`, auctionID); err != nil {
 			return err
 		}
 

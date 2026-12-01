@@ -634,13 +634,14 @@ func UninstallApertureNode(c *gin.Context) {
 	}
 	defer tx.Rollback()
 
-	// 1. Fetch node details
+	// 1. Fetch and lock node details
 	var n models.ApertureResourceNode
 	err = tx.QueryRow(`
 		SELECT n.id, n.aperture_id, n.node_type, n.name, n.is_destroyed
 		FROM aperture_resource_nodes n
 		JOIN immortal_apertures a ON n.aperture_id = a.id
 		WHERE n.id = $1 AND a.player_id = $2
+		FOR UPDATE OF n
 	`, nodeID, playerID).Scan(&n.ID, &n.ApertureID, &n.NodeType, &n.Name, &n.IsDestroyed)
 
 	if err == sql.ErrNoRows {
@@ -656,18 +657,22 @@ func UninstallApertureNode(c *gin.Context) {
 		return
 	}
 
-	// 2. Add refund item to materials_inventory
+	// 2. Delete node from database first and verify 1 row was deleted
+	res, err := tx.Exec(`DELETE FROM aperture_resource_nodes WHERE id = $1`, nodeID)
+	if err != nil {
+		httperr.Respond(c, httperr.Internal("Lỗi xóa điểm tài nguyên trong cơ sở dữ liệu", err))
+		return
+	}
+	if rows, _ := res.RowsAffected(); rows != 1 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Công trình phòng thủ không tồn tại hoặc đã bị tháo dỡ"})
+		return
+	}
+
+	// 3. Add refund item to materials_inventory
 	nodeItemID := "node_" + strings.ToLower(n.NodeType)
 	err = InventorySvc.AddItem(tx, playerID.String(), nodeItemID, "materials", 1)
 	if err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi hoàn trả vật phẩm khi thu hồi mỏ", err))
-		return
-	}
-
-	// 3. Delete node from database completely
-	_, err = tx.Exec(`DELETE FROM aperture_resource_nodes WHERE id = $1`, nodeID)
-	if err != nil {
-		httperr.Respond(c, httperr.Internal("Lỗi xóa điểm tài nguyên trong cơ sở dữ liệu", err))
 		return
 	}
 

@@ -328,7 +328,7 @@ func AdminUpdatePlayer(c *gin.Context) {
 	if req.PathMasteries != nil {
 		normalized := make(models.PathMasteriesMap, len(*req.PathMasteries))
 		for path, points := range *req.PathMasteries {
-			path = strings.TrimSpace(path)
+			path = gamefx.CleanPath(strings.TrimSpace(path))
 			if path == "" || len(path) > 100 || points < 0 {
 				c.JSON(http.StatusBadRequest, gin.H{"error": "path_masteries không hợp lệ"})
 				return

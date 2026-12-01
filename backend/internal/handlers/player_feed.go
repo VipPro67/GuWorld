@@ -325,6 +325,16 @@ func FeedGu(c *gin.Context) {
 				foodID = chosenFoodItem
 			} else {
 				consumedGu := player.GuInventory[consumedGuIndex]
+				if locked, lerr := isGuLockedInTx(tx, consumedGu.InstanceID); lerr != nil {
+					return lerr
+				} else if locked {
+					return NewMutationError(http.StatusConflict, "Cổ trùng dùng làm thức ăn đang bị khóa")
+				}
+				if reserved, resErr := guHasActiveProductReservation(tx, consumedGu.InstanceID); resErr != nil {
+					return resErr
+				} else if reserved {
+					return NewMutationError(http.StatusConflict, "Cổ trùng dùng làm thức ăn đang được công trình giữ chỗ")
+				}
 				foodID = consumedGu.GuID
 				eatenGuIDs = append(eatenGuIDs, consumedGu.InstanceID)
 

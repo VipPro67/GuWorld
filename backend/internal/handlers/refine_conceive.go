@@ -314,6 +314,13 @@ func ConceiveRecipe(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Cổ trùng đang bị khóa, hãy mở khóa trước khi dùng làm vật dẫn!"})
 			return
 		}
+		if reserved, resErr := guHasActiveProductReservation(tx, req.CatalystGuInstanceID); resErr != nil {
+			httperr.Respond(c, httperr.Internal("Không thể kiểm tra Cổ đang được công trình giữ chỗ", resErr))
+			return
+		} else if reserved {
+			c.JSON(http.StatusConflict, gin.H{"error": "Cổ trùng đang được công trình giữ chỗ, hãy tháo công trình trước!"})
+			return
+		}
 		if guInst.Equipped {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Cổ trùng đang trang bị, hãy tháo ra trước khi dùng làm vật dẫn!"})
 			return

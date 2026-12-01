@@ -506,7 +506,7 @@ func AscensionTemper(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không đủ Soul HP (cần %d, hiện có %d)", opt.SoulHPCost, player.SoulHP)})
 		return
 	}
-	manaCost := gamefx.EffectiveMaxMana(&player) * opt.ManaRatio
+	manaCost := math.Max(0, gamefx.EffectiveMaxMana(&player)*opt.ManaRatio)
 	if manaCost > 0 && player.CurrentMana < manaCost {
 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không đủ Chân Nguyên (cần %.0f, hiện có %.0f)", manaCost, player.CurrentMana)})
 		return

@@ -19,6 +19,9 @@ func EnergyCost(player *models.Player, guSpec *models.GuDictionaryItem) float64 
 		if guSpec.BaseManaCost > 0 {
 			baseCost = guSpec.BaseManaCost
 		}
+		if baseCost <= 0 {
+			return 0
+		}
 		cost := baseCost
 		if player.Rank > guSpec.Rank {
 			cost = baseCost / math.Pow(100, float64(player.Rank-guSpec.Rank))
@@ -33,6 +36,9 @@ func EnergyCost(player *models.Player, guSpec *models.GuDictionaryItem) float64 
 	}
 
 	cost := guSpec.BaseManaCost
+	if cost <= 0 {
+		return 0
+	}
 
 	if player.Rank > guSpec.Rank && guSpec.Rank < util.ImmortalRankThreshold {
 		cost /= math.Pow(10, float64(player.Rank-guSpec.Rank))
@@ -57,6 +63,9 @@ func EnergyCostForCombatant(actor *models.Combatant, guSpec *models.GuDictionary
 		return 0
 	}
 	cost := guSpec.BaseManaCost
+	if cost <= 0 {
+		return 0
+	}
 	if actor.Rank >= util.ImmortalRankThreshold {
 		if guSpec.Rank < util.ImmortalRankThreshold {
 			return 0

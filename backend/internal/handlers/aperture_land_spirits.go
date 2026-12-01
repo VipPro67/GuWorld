@@ -19,9 +19,9 @@ import (
 )
 
 type landSpiritRequirement struct {
-	Path            string `json:"path,omitempty"`
-	RequiredLevel   int    `json:"required_level,omitempty"`
-	ImmortalStones  int64  `json:"immortal_stones,omitempty"`
+	Path           string `json:"path,omitempty"`
+	RequiredLevel  int    `json:"required_level,omitempty"`
+	ImmortalStones int64  `json:"immortal_stones,omitempty"`
 }
 
 func dominantPathFromDaoMarks(marks models.DaoMarksMap) string {

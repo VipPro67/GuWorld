@@ -434,10 +434,13 @@ func handleActionCodeTx(tx *sql.Tx, player *models.Player, spec models.GuDiction
 		return fmt.Sprintf("Nhận ngay %d Nguyên Thạch.", int64(amount)), nil
 	case "SOUL_BOOST":
 		val, _ := params["value"].(float64)
+		if math.IsNaN(val) || math.IsInf(val, 0) || val <= 0 {
+			return "", nil
+		}
 		if player.DaoMarks == nil {
 			player.DaoMarks = make(models.DaoMarksMap)
 		}
-		player.DaoMarks["soul"] += int64(val)
+		player.DaoMarks["soul"] = addInt64Capped(player.DaoMarks["soul"], scaleInt64Capped(1, val))
 		return fmt.Sprintf("Hồn phách của đạo hữu được tráng kiện (+%.0f điểm Hồn lực).", val), nil
 	case "FORCE_RANK_UP":
 		player.SubRank = 1

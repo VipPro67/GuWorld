@@ -290,7 +290,11 @@ func StockSectVault(c *gin.Context) {
 		}
 	}
 
-	totalCost := int64(unitCost) * int64(req.Quantity)
+	if unitCost < 0 || (unitCost > 0 && req.Quantity > math.MaxInt64/unitCost) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Số lượng nhập kho không hợp lệ"})
+		return
+	}
+	totalCost := unitCost * req.Quantity
 	if s.Funds < totalCost {
 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Quỹ tông môn không đủ! Cần %d quỹ tông môn", totalCost)})
 		return
@@ -717,8 +721,17 @@ func StockSectVaultBulk(c *gin.Context) {
 				plannedImmortalQty[it.ItemID] += it.Quantity
 			}
 		}
+		if cost.unitCost < 0 || (cost.unitCost > 0 && it.Quantity > math.MaxInt64/cost.unitCost) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Số lượng nhập kho không hợp lệ"})
+			return
+		}
+		lineCost := cost.unitCost * it.Quantity
+		if totalCost > math.MaxInt64-lineCost {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Tổng chi phí nhập kho vượt giới hạn"})
+			return
+		}
 		lines = append(lines, stockLine{strings.ToLower(it.ItemType), it.ItemID, it.Quantity, cost.unitCost, cost.effectiveRank})
-		totalCost += cost.unitCost * it.Quantity
+		totalCost += lineCost
 	}
 
 	if s.Funds < totalCost {
@@ -974,12 +987,26 @@ func BuyFromSectVault(c *gin.Context) {
 		}
 
 	} else if strings.ToLower(req.ItemType) == "material" {
-		var matRank int
+		var matRank, matRarity int
 		var matBasePrice float64
-		_ = tx.QueryRow(`SELECT COALESCE(base_price,0), COALESCE(rank,1) FROM item_dictionary WHERE id=$1`, req.ItemID).Scan(&matBasePrice, &matRank)
+		if err := tx.QueryRow(`SELECT COALESCE(base_price,0), COALESCE(rank,1), COALESCE(rarity,0) FROM item_dictionary WHERE id=$1`, req.ItemID).Scan(&matBasePrice, &matRank, &matRarity); err != nil {
+			if spec, ok := models.ItemRegistry[req.ItemID]; ok {
+				matBasePrice = spec.BasePrice
+				matRank = spec.Rank
+				matRarity = spec.Rarity
+			}
+		}
+		effectiveLevel := matRank
+		if matRarity > effectiveLevel {
+			effectiveLevel = matRarity
+		}
 		baseCost := pricing.VaultCost(pricing.ItemBasePrice(matBasePrice, matRank))
-		if matRank >= 6 {
+		if effectiveLevel >= 6 {
 			baseCost *= 1000
+		}
+		if baseCost < 0 || (baseCost > 0 && quantity > math.MaxInt64/baseCost) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Số lượng mua không hợp lệ"})
+			return
 		}
 		cost = baseCost * quantity
 
@@ -1004,7 +1031,10 @@ func BuyFromSectVault(c *gin.Context) {
 		_, _ = tx.Exec(`DELETE FROM sect_vault_materials WHERE sect_id = $1 AND item_id = $2 AND quantity <= 0`, m.SectID, req.ItemID)
 
 		m.ContributionPoints -= cost
-		InventorySvc.AddItem(tx, player.ID.String(), req.ItemID, "materials", quantity)
+		if err := InventorySvc.AddItem(tx, player.ID.String(), req.ItemID, "materials", quantity); err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi thêm vật phẩm vào túi đồ", err))
+			return
+		}
 
 	} else if strings.ToLower(req.ItemType) == "recipe" {
 		var vrRecipeID string

@@ -7,6 +7,7 @@ import (
 	"math/rand"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/vippro67/GuWorld/backend/internal/db"
@@ -182,23 +183,40 @@ func DeduceRecipe(c *gin.Context) {
 	var newRate float64
 	var message string
 
+	var deduceCount int
+	var lastDeduceAt *time.Time
+	var favorite bool
+	if recipeProgress != nil {
+		deduceCount = recipeProgress.DeduceCount
+		lastDeduceAt = recipeProgress.LastDeduceAt
+		favorite = recipeProgress.Favorite
+	}
+
+	var upsertErr error
 	if guInstantFinish {
 		improvement = 100.0 - currentRate
 		newRate = 100.0
-		RecipeSvc.Upsert(tx, &services.RecipeProgress{
+		upsertErr = RecipeSvc.Upsert(tx, &services.RecipeProgress{
 			PlayerID:       player.ID.String(),
 			RecipeID:       req.RecipeID,
 			CompletionRate: 100.0,
 			IsUnlocked:     true,
+			DeduceCount:    deduceCount + 1,
+			LastDeduceAt:   lastDeduceAt,
+			Favorite:       favorite,
 		})
 		message = fmt.Sprintf("Cổ trùng [%s] cộng hưởng! Đạo hữu lập tức hoàn thiện 100%% công thức!", bestInstantGu)
 	} else if inspirationFlash {
 		improvement = 100.0 - currentRate
-		RecipeSvc.Upsert(tx, &services.RecipeProgress{
+		newRate = 100.0
+		upsertErr = RecipeSvc.Upsert(tx, &services.RecipeProgress{
 			PlayerID:       player.ID.String(),
 			RecipeID:       req.RecipeID,
 			CompletionRate: 100.0,
 			IsUnlocked:     true,
+			DeduceCount:    deduceCount + 1,
+			LastDeduceAt:   lastDeduceAt,
+			Favorite:       favorite,
 		})
 		message = "Linh quang chớp lóe! Đạo hữu đột nhiên thông suốt, lập tức hoàn thiện 100% công thức!"
 	} else {
@@ -212,12 +230,19 @@ func DeduceRecipe(c *gin.Context) {
 		} else {
 			message = fmt.Sprintf("Thôi diễn thành công! Tăng thêm %g%% độ hoàn thiện.", improvement)
 		}
-		RecipeSvc.Upsert(tx, &services.RecipeProgress{
+		upsertErr = RecipeSvc.Upsert(tx, &services.RecipeProgress{
 			PlayerID:       player.ID.String(),
 			RecipeID:       req.RecipeID,
 			CompletionRate: newRate,
 			IsUnlocked:     true,
+			DeduceCount:    deduceCount + 1,
+			LastDeduceAt:   lastDeduceAt,
+			Favorite:       favorite,
 		})
+	}
+	if upsertErr != nil {
+		httperr.Respond(c, httperr.Internal("Failed to save recipe progress", upsertErr))
+		return
 	}
 
 	qiGained := 0.0

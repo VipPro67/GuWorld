@@ -688,7 +688,7 @@ func ensureWalletContext(ctx context.Context, database *sql.DB, playerID uuid.UU
 	// Stone balances are authoritative in players. If the player row is missing
 	// (e.g. the account is not present in this DB), fall back to the wallets
 	// mirror so the display never breaks.
-	err := database.QueryRowContext(ctx, `SELECT COALESCE(primeval_stones,0)::BIGINT, COALESCE(immortal_stones,0)::BIGINT FROM players WHERE id=$1`, playerID).Scan(&w.PrimevalStone, &w.ImmortalEssenceStone)
+	err := database.QueryRowContext(ctx, `SELECT COALESCE(primeval_stones,0)::DOUBLE PRECISION, COALESCE(immortal_stones,0)::DOUBLE PRECISION FROM players WHERE id=$1`, playerID).Scan(&w.PrimevalStone, &w.ImmortalEssenceStone)
 	if err != nil && err != sql.ErrNoRows {
 		return WalletDTO{}, err
 	}
@@ -712,8 +712,8 @@ func ensureWalletTx(tx *sql.Tx, playerID uuid.UUID) (WalletDTO, error) {
 
 	if err := tx.QueryRow(`
 		SELECT
-			COALESCE(primeval_stones, 0)::BIGINT,
-			COALESCE(immortal_stones, 0)::BIGINT
+			COALESCE(primeval_stones, 0)::DOUBLE PRECISION,
+			COALESCE(immortal_stones, 0)::DOUBLE PRECISION
 		FROM players
 		WHERE id = $1
 	`, playerID).Scan(
@@ -881,6 +881,9 @@ func applyPaidTopup(orderCode, amount int64) error {
 		return err
 	}
 	before := wallet.ImmortalJade
+	if jadeAmount < 0 || before > math.MaxInt64-jadeAmount {
+		return fmt.Errorf("jade balance overflow")
+	}
 	after := before + jadeAmount
 	if _, err = tx.Exec(`UPDATE wallets SET immortal_jade=$1, updated_at=CURRENT_TIMESTAMP WHERE user_id=$2`, after, userID); err != nil {
 		return err

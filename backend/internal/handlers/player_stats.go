@@ -203,7 +203,7 @@ func getPassiveStats(player *models.Player, territoryOverride *SectTerritoryInfo
 				addSrc("hp", srcID, spec.Name, value)
 			}
 			if value := models.GuStatValueBySubtype(spec, "DAMAGE_DEALT", "MULTIPLY_PERCENT"); value > 0 && player.BaseHP > 0 {
-				missingHpRate := 1.0 - player.HP/player.BaseHP
+				missingHpRate := math.Max(0, 1.0-player.HP/player.BaseHP)
 				addSrc("damage_multiplier", srcID, spec.Name, missingHpRate*value)
 			}
 			for _, entry := range []struct{ stat, key string }{{"SOUL_REFINEMENT", "soul"}, {"STORAGE", "storage"}, {"MOVEMENT", "movement"}, {"INVESTIGATION", "investigation"}, {"HEARING", "hearing"}, {"CLEANSING_POWER", "cleansing_power"}, {"LUCK", "luck"}} {
@@ -217,6 +217,9 @@ func getPassiveStats(player *models.Player, territoryOverride *SectTerritoryInfo
 	// Active statuses (World Map buffs)
 	hasteSpeedPercent := 0.0
 	for _, st := range player.Statuses.Active() {
+		if math.IsNaN(st.Value) || math.IsInf(st.Value, 0) {
+			continue
+		}
 		if st.ID == "buff_atk" {
 			addSrc("attack", "status:"+st.ID, st.Source, st.Value)
 		}
@@ -227,7 +230,7 @@ func getPassiveStats(player *models.Player, territoryOverride *SectTerritoryInfo
 			addSrc("speed", "status:"+st.ID, st.Source, st.Value)
 		}
 		if st.ID == statusfx.StatusHaste {
-			if !math.IsNaN(st.Value) && !math.IsInf(st.Value, 0) && st.Value > 0 {
+			if st.Value > 0 {
 				hasteSpeedPercent += st.Value
 			}
 		}
@@ -410,10 +413,13 @@ func getPassiveStats(player *models.Player, territoryOverride *SectTerritoryInfo
 	// incoming damage and a negative speed would break turn order.
 	for _, key := range []string{"attack", "defense", "speed", "hp"} {
 		cur, ok := stats[key]
-		if !ok || cur >= 0 {
+		if !ok || (!math.IsNaN(cur) && !math.IsInf(cur, 0) && cur >= 0) {
 			continue
 		}
 		delta := -cur
+		if math.IsNaN(cur) || math.IsInf(cur, 0) {
+			delta = 0
+		}
 		stats[key] = 0
 		clampSrc := PassiveStatSource{Source: "floor", Name: "Giới hạn dưới (0)", Value: -delta, Final: -delta}
 		found := false

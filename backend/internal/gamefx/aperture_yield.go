@@ -1,5 +1,7 @@
 package gamefx
 
+import "math"
+
 // Immortal Aperture harvest yield (WIKI §21).
 //
 //	count/lần = 10 × min(TOTAL_CAP, levelM × daoM × areaM × xung đột × sinh thái × lao động × dân số)
@@ -102,7 +104,7 @@ func ComputeApertureYield(in ApertureYieldInputs) ApertureYield {
 }
 
 func clampMin(v, min float64) float64 {
-	if v < min {
+	if math.IsNaN(v) || math.IsInf(v, 0) || v < min {
 		return min
 	}
 	return v

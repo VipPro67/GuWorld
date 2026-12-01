@@ -613,10 +613,12 @@ func loadApertureGuestIDs(ctx context.Context, tx *sql.Tx, apertureID string) ([
 func mergeAbsorbedAperture(ctx context.Context, tx *sql.Tx, source, target absorptionAperture) error {
 	marks := make(models.DaoMarksMap, len(source.daoMarks)+len(target.daoMarks))
 	for path, value := range source.daoMarks {
-		marks[gamefx.CleanPath(path)] += value
+		clean := gamefx.CleanPath(path)
+		marks[clean] = addInt64Capped(marks[clean], value)
 	}
 	for path, value := range target.daoMarks {
-		marks[gamefx.CleanPath(path)] += value
+		clean := gamefx.CleanPath(path)
+		marks[clean] = addInt64Capped(marks[clean], value)
 	}
 	marksJSON, err := json.Marshal(marks)
 	if err != nil {

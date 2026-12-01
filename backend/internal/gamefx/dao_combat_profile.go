@@ -504,8 +504,16 @@ func BuildDaoCombatProfileWithReduction(
 			continue
 		}
 		clean := CleanPath(p)
-		cleanDaoMarks[clean] += amt
-		totalMarks += amt
+		if cleanDaoMarks[clean] > math.MaxInt64-amt {
+			cleanDaoMarks[clean] = math.MaxInt64
+		} else {
+			cleanDaoMarks[clean] += amt
+		}
+		if totalMarks > math.MaxInt64-amt {
+			totalMarks = math.MaxInt64
+		} else {
+			totalMarks += amt
+		}
 	}
 	for path, amount := range cleanDaoMarks {
 		if amount > maxMarks || (amount == maxMarks && (dominantPath == "" || path < dominantPath)) {

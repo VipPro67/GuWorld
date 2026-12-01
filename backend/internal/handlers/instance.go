@@ -367,6 +367,13 @@ func enterInstanceWithRequest(c *gin.Context, req EnterInstanceRequest, required
 	}
 	defer tx.Rollback()
 
+	// 0. Lock player row first so concurrent EnterInstance calls serialize cleanly.
+	player, err := evaluateManaTx(tx, playerID)
+	if err != nil {
+		httperr.Respond(c, httperr.Internal("Failed to load player data: "+err.Error(), err))
+		return
+	}
+
 	// 1. Check if already in an active session
 	var dummy uuid.UUID
 	err = tx.QueryRow(`
@@ -447,13 +454,6 @@ func enterInstanceWithRequest(c *gin.Context, req EnterInstanceRequest, required
 			httperr.Respond(c, httperr.Internal("Database error: "+err.Error(), err))
 			return
 		}
-	}
-
-	// 3. Load player stats
-	player, err := evaluateManaTx(tx, playerID)
-	if err != nil {
-		httperr.Respond(c, httperr.Internal("Failed to load player data: "+err.Error(), err))
-		return
 	}
 
 	// 4. Validate requirements
@@ -548,13 +548,22 @@ func ActionInstance(c *gin.Context) {
 	}
 	defer tx.Rollback()
 
-	// 1. Get active session
+	// 0. Lock player row first (consistent lock order)
+	player, err := evaluateManaTx(tx, playerID)
+	if err != nil {
+		httperr.Respond(c, httperr.Internal("Failed to load player status: "+err.Error(), err))
+		return
+	}
+	before := append(models.GuInventory(nil), player.GuInventory...)
+
+	// 1. Get and lock active session
 	var session PlayerInstanceSession
 	err = tx.QueryRow(`
 		SELECT id, player_id, instance_id, current_stage, status, temp_inventory
 		FROM player_instance_sessions
 		WHERE player_id = $1 AND status = 'ACTIVE'
 		LIMIT 1
+		FOR UPDATE
 	`, playerID).Scan(
 		&session.ID, &session.PlayerID, &session.InstanceID,
 		&session.CurrentStage, &session.Status, &session.TempInventory,
@@ -583,14 +592,6 @@ func ActionInstance(c *gin.Context) {
 		httperr.Respond(c, httperr.Internal("Failed to fetch instance template: "+err.Error(), err))
 		return
 	}
-
-	// 3. Load player
-	player, err := evaluateManaTx(tx, playerID)
-	if err != nil {
-		httperr.Respond(c, httperr.Internal("Failed to load player status: "+err.Error(), err))
-		return
-	}
-	before := append(models.GuInventory(nil), player.GuInventory...)
 
 	// 4. Parse map data stages
 	var stages []InstanceStage
@@ -908,13 +909,17 @@ func ActionInstance(c *gin.Context) {
 			}
 		}
 
-		_, err = tx.Exec(`
+		res, err := tx.Exec(`
 			UPDATE player_instance_sessions
 			SET status = 'COMPLETED'
-			WHERE id = $1
+			WHERE id = $1 AND status = 'ACTIVE'
 		`, session.ID)
 		if err != nil {
 			httperr.Respond(c, httperr.Internal("Failed to complete session: "+err.Error(), err))
+			return
+		}
+		if rows, _ := res.RowsAffected(); rows == 0 {
+			c.JSON(http.StatusConflict, gin.H{"error": "Phiên mộng cảnh đã kết thúc"})
 			return
 		}
 

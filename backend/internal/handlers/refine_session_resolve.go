@@ -210,7 +210,10 @@ func resolveRefineSession(ctx context.Context, sessionID, reason string) (*refin
 			// AFTER commit (see post-commit section below) — a rolled-back
 			// resolve must never broadcast.
 		}
-	default: // FAIL_NORMAL / FAIL_SAFE / FAIL_BACKFIRE
+	case OutcomeFailSafe:
+		// Bảo toàn Cổ trùng nguyên liệu (đã mở khóa ở bước unlock session Gus), chỉ mất 50% nguyên liệu đã trừ.
+		msg.WriteString("Hợp luyện thất bại nhưng có bảo hiểm luyện cổ, toàn bộ Cổ trùng nguyên liệu đã được bảo toàn!")
+	default: // FAIL_NORMAL / FAIL_BACKFIRE
 		if isUniqueImmortalFail {
 			msg.WriteString("Tiên cổ là duy nhất, đã tồn tại trong thiên hạ, luyện chế thất bại!")
 		} else {

@@ -69,6 +69,15 @@ func guHasActiveProductReservation(tx *sql.Tx, instanceID string) (bool, error) 
 	return reserved, err
 }
 
+func isGuLockedInTx(tx *sql.Tx, instanceID string) (bool, error) {
+	var locked bool
+	err := tx.QueryRow(`SELECT COALESCE(is_locked, false) FROM player_gu WHERE id=$1`, instanceID).Scan(&locked)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	return locked, err
+}
+
 func loadActiveProductGuReservations(tx *sql.Tx, playerID uuid.UUID) (map[string]bool, error) {
 	rows, err := tx.Query(`SELECT gu_instance_id FROM player_killer_move_gu_reservations WHERE player_id=$1
 		UNION SELECT gu_instance_id FROM player_gu_house_core_reservations WHERE player_id=$1

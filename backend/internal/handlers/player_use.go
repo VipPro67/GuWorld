@@ -208,6 +208,10 @@ func UseItems(c *gin.Context) {
 		httperr.Respond(c, httperr.Internal("Failed to load player Aperture", err))
 		return
 	}
+	if gamefx.IsDeadState(&player) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Đạo hữu đã rơi vào cõi chết (hết thọ nguyên), không thể sử dụng vật phẩm hàng loạt!"})
+		return
+	}
 	initialHP := player.HP
 	initialMana := player.CurrentMana
 	initialLifespan := player.Lifespan
@@ -449,6 +453,20 @@ func SetVitalGu(c *gin.Context) {
 	}
 
 	targetGu := &player.GuInventory[targetIndex]
+	if locked, lerr := isGuLockedInTx(tx, targetGu.InstanceID); lerr != nil {
+		httperr.Respond(c, httperr.Internal("Không thể kiểm tra trạng thái khóa của Cổ trùng", lerr))
+		return
+	} else if locked {
+		c.JSON(http.StatusConflict, gin.H{"error": "Cổ trùng đang bị khóa trong phiên luyện hoặc giao dịch, không thể chọn làm Bản Mệnh Cổ"})
+		return
+	}
+	if reserved, resErr := guHasActiveProductReservation(tx, targetGu.InstanceID); resErr != nil {
+		httperr.Respond(c, httperr.Internal("Không thể kiểm tra trạng thái giữ chỗ của Cổ trùng", resErr))
+		return
+	} else if reserved {
+		c.JSON(http.StatusConflict, gin.H{"error": "Cổ trùng đang được công trình giữ chỗ, hãy tháo công trình trước"})
+		return
+	}
 	if targetGu.Status == "DEAD" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Không thể thiết lập Cổ trùng ĐÃ CHẾT làm Bản Mệnh Cổ"})
 		return
@@ -600,6 +618,20 @@ func DropGu(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Không thể vứt Bản Mệnh Cổ"})
 		return
 	}
+	if locked, lerr := isGuLockedInTx(tx, player.GuInventory[idx].InstanceID); lerr != nil {
+		httperr.Respond(c, httperr.Internal("Không thể kiểm tra trạng thái khóa của Cổ trùng", lerr))
+		return
+	} else if locked {
+		c.JSON(http.StatusConflict, gin.H{"error": "Không thể vứt Cổ trùng đang bị khóa"})
+		return
+	}
+	if reserved, resErr := guHasActiveProductReservation(tx, player.GuInventory[idx].InstanceID); resErr != nil {
+		httperr.Respond(c, httperr.Internal("Không thể kiểm tra trạng thái giữ chỗ của Cổ trùng", resErr))
+		return
+	} else if reserved {
+		c.JSON(http.StatusConflict, gin.H{"error": "Cổ trùng đang được công trình giữ chỗ, không thể vứt bỏ"})
+		return
+	}
 
 	droppedInstanceID := player.GuInventory[idx].InstanceID
 	droppedGu := player.GuInventory[idx]
@@ -680,6 +712,20 @@ func DropGus(c *gin.Context) {
 			foundCount++
 			if gu.IsVital {
 				c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không thể vứt Bản Mệnh Cổ (%s)", gu.InstanceID)})
+				return
+			}
+			if locked, lerr := isGuLockedInTx(tx, gu.InstanceID); lerr != nil {
+				httperr.Respond(c, httperr.Internal("Không thể kiểm tra trạng thái khóa của Cổ trùng", lerr))
+				return
+			} else if locked {
+				c.JSON(http.StatusConflict, gin.H{"error": fmt.Sprintf("Không thể vứt Cổ trùng đang bị khóa (%s)", gu.InstanceID)})
+				return
+			}
+			if reserved, resErr := guHasActiveProductReservation(tx, gu.InstanceID); resErr != nil {
+				httperr.Respond(c, httperr.Internal("Không thể kiểm tra trạng thái giữ chỗ của Cổ trùng", resErr))
+				return
+			} else if reserved {
+				c.JSON(http.StatusConflict, gin.H{"error": fmt.Sprintf("Cổ trùng (%s) đang được công trình giữ chỗ, không thể vứt bỏ", gu.InstanceID)})
 				return
 			}
 		}

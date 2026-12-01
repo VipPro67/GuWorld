@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"sort"
 	"time"
@@ -143,12 +144,17 @@ func CreateBuybackOrder(c *gin.Context) {
 		return
 	}
 
-	totalItemCost := pricing.Quantize(req.UnitPrice * float64(req.QuantityRequested))
+	rawTotalCost := req.UnitPrice * float64(req.QuantityRequested)
+	if math.IsNaN(rawTotalCost) || math.IsInf(rawTotalCost, 0) || rawTotalCost > pricing.MaxAmount {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Tổng giá trị đơn hàng vượt quá giới hạn cho phép"})
+		return
+	}
+	totalItemCost := pricing.Quantize(rawTotalCost)
 	upfrontFee := pricing.Quantize(totalItemCost * 0.04)
 	var itemDataJSON []byte
 
 	if req.OrderType == "BUY" {
-		totalLocked := totalItemCost + upfrontFee
+		totalLocked := pricing.Quantize(totalItemCost + upfrontFee)
 		if req.Currency == "immortal" {
 			if creator.ImmortalStones < totalLocked {
 				c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không đủ Tiên Nguyên Thạch (Cần %.3f, hiện có %.3f)", totalLocked, creator.ImmortalStones)})
@@ -475,8 +481,14 @@ func SellToBuybackOrder(c *gin.Context) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Bạn không đủ nguyên liệu %s (Cần %d, hiện có %d)", targetMat, tradeQty, mats[targetMat])})
 				return
 			}
-			_ = deductMaterialTx(tx, actor.ID, targetMat, tradeQty)
-			_ = addMaterialTx(tx, buyerUUID, targetMat, tradeQty)
+			if err := deductMaterialTx(tx, actor.ID, targetMat, tradeQty); err != nil {
+				httperr.Respond(c, httperr.Internal("Lỗi trừ nguyên liệu", err))
+				return
+			}
+			if err := addMaterialTx(tx, buyerUUID, targetMat, tradeQty); err != nil {
+				httperr.Respond(c, httperr.Internal("Lỗi chuyển nguyên liệu", err))
+				return
+			}
 		} else if o.ItemType == "Gu" {
 			var guInstIDs []string
 			if len(req.GuInstanceIDs) > 0 {
@@ -534,11 +546,19 @@ func SellToBuybackOrder(c *gin.Context) {
 					return
 				}
 			}
+			if err := db.CheckApertureCapacity(tx, buyerUUID.String(), len(guInstIDs)); err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Tiên Khiếu của người mua đã đầy, không thể nhận thêm Cổ trùng"})
+				return
+			}
 			result, err := tx.Exec(`
 				UPDATE player_gu SET player_id = $1, equipped = false
 				WHERE id = ANY($2) AND player_id = $3
 			`, buyerUUID, pq.Array(guInstIDs), actor.ID)
 			if err != nil {
+				if db.IsImmortalConflict(err) {
+					c.JSON(http.StatusConflict, gin.H{"error": "Người mua đã sở hữu Tiên Cổ này (Tiên Cổ duy nhất)"})
+					return
+				}
 				httperr.Respond(c, httperr.Internal("Lỗi chuyển giao Cổ trùng", err))
 				return
 			}
@@ -566,9 +586,15 @@ func SellToBuybackOrder(c *gin.Context) {
 		}
 
 		if o.Currency == "immortal" {
-			_, _ = tx.Exec(`UPDATE players SET immortal_stones = immortal_stones + $1 WHERE id = $2`, sellerPayout, actor.ID)
+			if _, err := tx.Exec(`UPDATE players SET immortal_stones = immortal_stones + $1 WHERE id = $2`, sellerPayout, actor.ID); err != nil {
+				httperr.Respond(c, httperr.Internal("Lỗi cộng Tiên Nguyên Thạch", err))
+				return
+			}
 		} else {
-			_, _ = tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, sellerPayout, actor.ID)
+			if _, err := tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, sellerPayout, actor.ID); err != nil {
+				httperr.Respond(c, httperr.Internal("Lỗi cộng Nguyên Thạch", err))
+				return
+			}
 		}
 
 		newFilled := o.QuantityFilled + tradeQty
@@ -576,7 +602,10 @@ func SellToBuybackOrder(c *gin.Context) {
 		if newFilled >= o.QuantityRequested {
 			newStatus = "FILLED"
 		}
-		_, _ = tx.Exec(`UPDATE buyback_orders SET quantity_filled = $1, status = $2 WHERE id = $3`, newFilled, newStatus, orderUUID)
+		if _, err := tx.Exec(`UPDATE buyback_orders SET quantity_filled = $1, status = $2 WHERE id = $3`, newFilled, newStatus, orderUUID); err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi cập nhật đơn thu mua", err))
+			return
+		}
 
 		if err := tx.Commit(); err != nil {
 			httperr.Respond(c, httperr.Internal("Commit error: "+err.Error(), err))
@@ -618,21 +647,36 @@ func SellToBuybackOrder(c *gin.Context) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không đủ Tiên Nguyên Thạch (Cần %.3f, hiện có %.3f)", totalCost, actor.ImmortalStones)})
 				return
 			}
-			_, _ = tx.Exec(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2`, totalCost, actor.ID)
-			_, _ = tx.Exec(`UPDATE players SET immortal_stones = immortal_stones + $1 WHERE id = $2`, sellerPayout, sellerUUID)
+			if _, err := tx.Exec(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2 AND immortal_stones >= $1`, totalCost, actor.ID); err != nil {
+				httperr.Respond(c, httperr.Internal("Lỗi trừ Tiên Nguyên Thạch", err))
+				return
+			}
+			if _, err := tx.Exec(`UPDATE players SET immortal_stones = immortal_stones + $1 WHERE id = $2`, sellerPayout, sellerUUID); err != nil {
+				httperr.Respond(c, httperr.Internal("Lỗi cộng Tiên Nguyên Thạch cho người bán", err))
+				return
+			}
 		} else {
 			if actor.PrimevalStones < totalCost {
 				c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không đủ Nguyên Thạch (Cần %.3f, hiện có %.3f)", totalCost, actor.PrimevalStones)})
 				return
 			}
-			_, _ = tx.Exec(`UPDATE players SET primeval_stones = primeval_stones - $1 WHERE id = $2`, totalCost, actor.ID)
-			_, _ = tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, sellerPayout, sellerUUID)
+			if _, err := tx.Exec(`UPDATE players SET primeval_stones = primeval_stones - $1 WHERE id = $2 AND primeval_stones >= $1`, totalCost, actor.ID); err != nil {
+				httperr.Respond(c, httperr.Internal("Lỗi trừ Nguyên Thạch", err))
+				return
+			}
+			if _, err := tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, sellerPayout, sellerUUID); err != nil {
+				httperr.Respond(c, httperr.Internal("Lỗi cộng Nguyên Thạch cho người bán", err))
+				return
+			}
 		}
 
 		if o.ItemType == "Material" {
 			var targetMat string
 			_ = json.Unmarshal(o.ItemTarget, &targetMat)
-			_ = addMaterialTx(tx, actor.ID, targetMat, tradeQty)
+			if err := addMaterialTx(tx, actor.ID, targetMat, tradeQty); err != nil {
+				httperr.Respond(c, httperr.Internal("Lỗi thêm nguyên liệu", err))
+				return
+			}
 		} else if o.ItemType == "Gu" {
 			var lockedGuIDs []string
 			_ = json.Unmarshal(o.ItemData, &lockedGuIDs)
@@ -645,8 +689,19 @@ func SellToBuybackOrder(c *gin.Context) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": "Số lượng Cổ trùng khóa không đủ"})
 				return
 			}
+			if err := db.CheckApertureCapacity(tx, actor.ID.String(), len(toDeliver)); err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Tiên Khiếu của bạn đã đầy, không thể nhận thêm Cổ trùng"})
+				return
+			}
 			for _, instID := range toDeliver {
-				_, _ = tx.Exec(`UPDATE player_gu SET player_id = $1, equipped = false WHERE id = $2`, actor.ID, instID)
+				if _, err := tx.Exec(`UPDATE player_gu SET player_id = $1, equipped = false WHERE id = $2`, actor.ID, instID); err != nil {
+					if db.IsImmortalConflict(err) {
+						c.JSON(http.StatusConflict, gin.H{"error": "Bạn đã sở hữu Tiên Cổ này (Tiên Cổ duy nhất)"})
+						return
+					}
+					httperr.Respond(c, httperr.Internal("Lỗi chuyển giao Cổ trùng", err))
+					return
+				}
 			}
 		} else if o.ItemType == "Recipe" {
 			var recProgress services.RecipeProgress
@@ -660,12 +715,15 @@ func SellToBuybackOrder(c *gin.Context) {
 			if finalRate > 100.0 {
 				finalRate = 100.0
 			}
-			_ = RecipeSvc.Upsert(tx, &services.RecipeProgress{
+			if err := RecipeSvc.Upsert(tx, &services.RecipeProgress{
 				PlayerID:       actor.ID.String(),
 				RecipeID:       recProgress.RecipeID,
 				CompletionRate: finalRate,
 				IsUnlocked:     true,
-			})
+			}); err != nil {
+				httperr.Respond(c, httperr.Internal("Lỗi chuyển giao Bí phương", err))
+				return
+			}
 		}
 
 		newFilled := o.QuantityFilled + tradeQty
@@ -673,7 +731,10 @@ func SellToBuybackOrder(c *gin.Context) {
 		if newFilled >= o.QuantityRequested {
 			newStatus = "FILLED"
 		}
-		_, _ = tx.Exec(`UPDATE buyback_orders SET quantity_filled = $1, status = $2 WHERE id = $3`, newFilled, newStatus, orderUUID)
+		if _, err := tx.Exec(`UPDATE buyback_orders SET quantity_filled = $1, status = $2 WHERE id = $3`, newFilled, newStatus, orderUUID); err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi cập nhật đơn bán", err))
+			return
+		}
 
 		if err := tx.Commit(); err != nil {
 			httperr.Respond(c, httperr.Internal("Commit error: "+err.Error(), err))
@@ -801,12 +862,19 @@ func CancelBuybackOrder(c *gin.Context) {
 		} else {
 			_, err = tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, refundAmount, creator.ID)
 		}
+		if err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi hoàn tiền đơn thu mua", err))
+			return
+		}
 	} else {
 		// SELL Order: restore unfilled items
 		if itemType == "Material" {
 			var targetMat string
 			_ = json.Unmarshal(itemTarget, &targetMat)
-			_ = addMaterialTx(tx, creator.ID, targetMat, unfilledQty)
+			if err := addMaterialTx(tx, creator.ID, targetMat, unfilledQty); err != nil {
+				httperr.Respond(c, httperr.Internal("Lỗi hoàn nguyên liệu", err))
+				return
+			}
 		} else if itemType == "Gu" {
 			var lockedGuIDs []string
 			_ = json.Unmarshal(itemData, &lockedGuIDs)
@@ -816,17 +884,23 @@ func CancelBuybackOrder(c *gin.Context) {
 				return
 			}
 			for _, instID := range remainingGuIDs {
-				_, _ = tx.Exec(`UPDATE player_gu SET player_id = $1 WHERE id = $2`, creator.ID, instID)
+				if _, err := tx.Exec(`UPDATE player_gu SET player_id = $1 WHERE id = $2`, creator.ID, instID); err != nil {
+					httperr.Respond(c, httperr.Internal("Lỗi hoàn Cổ trùng", err))
+					return
+				}
 			}
 		} else if itemType == "Recipe" {
 			var recProgress services.RecipeProgress
 			_ = json.Unmarshal(itemData, &recProgress)
-			_ = RecipeSvc.Upsert(tx, &services.RecipeProgress{
+			if err := RecipeSvc.Upsert(tx, &services.RecipeProgress{
 				PlayerID:       creator.ID.String(),
 				RecipeID:       recProgress.RecipeID,
 				CompletionRate: recProgress.CompletionRate,
 				IsUnlocked:     true,
-			})
+			}); err != nil {
+				httperr.Respond(c, httperr.Internal("Lỗi hoàn Bí phương", err))
+				return
+			}
 		}
 	}
 

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/vippro67/GuWorld/backend/internal/effectcatalog"
@@ -18,13 +19,13 @@ import (
 // returns. Ordinary Gu effects have a soft ceiling below full immunity;
 // permanent body traits provide complete immunity.
 func CombineDaoConflictReduction(current, bonus float64) float64 {
-	if current < 0 {
+	if math.IsNaN(current) || math.IsInf(current, 0) || current < 0 {
 		current = 0
 	}
 	if current > 90 {
 		current = 90
 	}
-	if bonus < 0 {
+	if math.IsNaN(bonus) || math.IsInf(bonus, 0) || bonus < 0 {
 		bonus = 0
 	}
 	if bonus > 90 {
