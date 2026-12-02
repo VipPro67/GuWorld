@@ -35,7 +35,7 @@ Base path: `/api`. Route được đăng ký trong `backend/internal/server/serv
 `GET /player/audit-logs` chỉ trả các bản ghi có `player_id` hoặc `affected_player_id` trùng với player đã xác thực; hỗ trợ lọc action/entity/success/search và phân trang theo thời gian giảm dần với ID làm khóa phụ ổn định.
 - POST `/player/respawn-choice`, `/player/use-item`, `/player/use-items`, `/player/recharge`, `/player/clear-stress`, `/player/referrals/claim`, `/player/referrals/bind`, `/player/avatar`, `/player/redeem-gift-code`, `/player/complete-tutorial`, `/player/complete-onboarding`, `/player/notifications/read`, `/player/notifications/read-all`, `/player/beast-betting/bet`.
 - `POST /player/redeem-gift-code` trả `409 Conflict` nếu phần thưởng là Tiên Cổ đã tồn tại trong thiên hạ; giao dịch đổi mã không được ghi nhận trong trường hợp này.
-- PUT `/player/profile/settings`, `/player/combat-settings`.
+- PUT `/player/profile/settings`, `/player/combat-settings` (chuẩn hóa `gu_priorities` và `killer_move_priorities`: bỏ trùng, đánh lại `priority` `1..N`, kiểm tra `use_condition` thuộc `""`/`always`/`hp_below`/`mana_above`/`enemy_hp_below` và `condition_value` trong `0..100`).
 
 Snapshot player trả `map_instance_id` cùng `current_region`, `x`, `y` để frontend phân biệt người đang ở Tiên Khiếu của mình với khách trong một instance khác. Status object có thể kèm `source`, `source_id`, `effect_id`, `context` và `stack_policy`; các trường provenance tùy chọn phân biệt instance cùng status ID và không bắt buộc với status legacy.
 - GET `/wallet`; thanh toán dùng GET `/topup/packages`, POST `/topup/orders`, GET `/topup/orders/:orderCode`, POST `/webhooks/payos`.

@@ -304,22 +304,64 @@ type GuTactic struct {
 	ConditionValue float64 `json:"condition_value"`
 }
 
+// NormalizeGuTactics deduplicates tactic entries, validates conditions/thresholds,
+// and renumbers priorities sequentially starting at 1.
+func NormalizeGuTactics(items []GuTactic) []GuTactic {
+	if len(items) == 0 {
+		return nil
+	}
+	out := make([]GuTactic, 0, len(items))
+	seen := make(map[string]bool, len(items))
+	for _, item := range items {
+		id := strings.TrimSpace(item.GuID)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+
+		cond := strings.TrimSpace(strings.ToLower(item.UseCondition))
+		val := item.ConditionValue
+		switch cond {
+		case "hp_below", "mana_above", "enemy_hp_below":
+			if val < 0 {
+				val = 0
+			} else if val > 100 {
+				val = 100
+			}
+		default:
+			cond = ""
+			val = 0
+		}
+
+		out = append(out, GuTactic{
+			GuID:           id,
+			Priority:       len(out) + 1,
+			UseCondition:   cond,
+			ConditionValue: val,
+		})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 func (c *AutoCombatConfig) Normalize() {
 	if len(c.CategoryPriorities) == 0 {
 		c.CategoryPriorities = []string{"other", "shield", "heal", "damage"}
 	}
+	c.GuPriorities = NormalizeGuTactics(c.GuPriorities)
 	if len(c.KillerMovePriorities) == 0 && len(c.KmPriorities) > 0 {
 		c.KillerMovePriorities = c.KmPriorities
-	} else if len(c.KmPriorities) == 0 && len(c.KillerMovePriorities) > 0 {
-		c.KmPriorities = c.KillerMovePriorities
 	}
+	c.KillerMovePriorities = NormalizeGuTactics(c.KillerMovePriorities)
+	c.KmPriorities = c.KillerMovePriorities
 	if c.HealThreshold <= 0 {
 		c.HealThreshold = 30
 	}
 	if c.ManaThreshold <= 0 {
 		c.ManaThreshold = 30
 	}
-
 }
 
 func scanBytes(value interface{}) ([]byte, bool) {

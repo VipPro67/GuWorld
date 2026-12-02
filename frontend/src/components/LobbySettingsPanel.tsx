@@ -1,10 +1,16 @@
 "use client";
 
 import React from "react";
-import { useGameStore } from "@/store/useGameStore";
+import { useGameStore, guSpecFor, type CombatTactic } from "@/store/useGameStore";
 import { LegalModal, LegalDocType } from "@/components/legal/LegalModal";
 import { AccountDeletionModal } from "@/components/legal/AccountDeletionModal";
 import { LobbyGridSettingsEditor } from "@/components/LobbyGridSettingsEditor";
+import {
+  CombatTacticsOrderEditor,
+  normalizeTacticCondition,
+  type AddableTacticOption,
+  type TacticOrderRow,
+} from "@/components/CombatTacticsOrderEditor";
 import { Scale, Trash2, Shield } from "lucide-react";
 import {
   useUiPreferences,
@@ -23,10 +29,28 @@ export const LobbySettingsPanel: React.FC = () => {
   const combatSettingsLoading = useGameStore((state) => state.combatSettingsLoading);
   const fetchCombatSettings = useGameStore((state) => state.fetchCombatSettings);
   const saveCombatSettings = useGameStore((state) => state.saveCombatSettings);
+  const player = useGameStore((state) => state.player);
+  const killerMoves = useGameStore((state) => state.killerMoves);
+  const fetchKillerMoves = useGameStore((state) => state.fetchKillerMoves);
+
+  const [draftGuPriorities, setDraftGuPriorities] = React.useState<CombatTactic[]>([]);
+  const [draftKmPriorities, setDraftKmPriorities] = React.useState<CombatTactic[]>([]);
+  const syncedSettingsRef = React.useRef(false);
 
   React.useEffect(() => {
     if (!combatSettings) void fetchCombatSettings();
   }, [combatSettings, fetchCombatSettings]);
+
+  React.useEffect(() => {
+    void fetchKillerMoves();
+  }, [fetchKillerMoves]);
+
+  React.useEffect(() => {
+    if (!combatSettings || syncedSettingsRef.current) return;
+    syncedSettingsRef.current = true;
+    setDraftGuPriorities(combatSettings.gu_priorities || []);
+    setDraftKmPriorities(combatSettings.killer_move_priorities || combatSettings.km_priorities || []);
+  }, [combatSettings]);
 
   const handleThemeChange = (preset: MenuThemePreset) => {
     updateUiPreferences({
@@ -54,6 +78,95 @@ export const LobbySettingsPanel: React.FC = () => {
     setSavingCombatSettings(true);
     try {
       await saveCombatSettings({ ...combatSettings, skip_battle: skipBattle });
+    } finally {
+      setSavingCombatSettings(false);
+    }
+  };
+
+  const equippedActiveGus = React.useMemo(() => {
+    const inv = player?.gu_inventory || [];
+    return inv.filter((g) => g.equipped && g.status === "ACTIVE");
+  }, [player?.gu_inventory]);
+
+  const guRows = React.useMemo<TacticOrderRow[]>(() => {
+    return draftGuPriorities.map((t) => {
+      const match = equippedActiveGus
+        .filter((g) => g.gu_id === t.gu_id)
+        .sort((a, b) => b.rank - a.rank)[0];
+      const spec = guSpecFor(t.gu_id, match?.rank);
+      return {
+        id: t.gu_id,
+        tacticKey: t.gu_id,
+        name: spec?.name || t.gu_id,
+        subtitle: spec ? `Bậc ${match?.rank || spec.rank}` : undefined,
+        badge: match ? undefined : "Đang tháo",
+        useCondition: normalizeTacticCondition(t.use_condition),
+        conditionValue: t.condition_value ?? 0,
+      };
+    });
+  }, [draftGuPriorities, equippedActiveGus]);
+
+  const availableGusToAdd = React.useMemo<AddableTacticOption[]>(() => {
+    if (draftGuPriorities.length >= 15) return [];
+    const existing = new Set(draftGuPriorities.map((t) => t.gu_id));
+    const bestByGuId = new Map<string, AddableTacticOption>();
+    for (const g of equippedActiveGus) {
+      if (existing.has(g.gu_id)) continue;
+      const spec = guSpecFor(g.gu_id, g.rank);
+      const prev = bestByGuId.get(g.gu_id);
+      if (!prev || g.rank > prev.rank) {
+        bestByGuId.set(g.gu_id, {
+          id: g.gu_id,
+          name: spec?.name || g.gu_id,
+          rank: g.rank || spec?.rank || 1,
+        });
+      }
+    }
+    return Array.from(bestByGuId.values()).sort((a, b) => b.rank - a.rank);
+  }, [draftGuPriorities, equippedActiveGus]);
+
+  const kmRows = React.useMemo<TacticOrderRow[]>(() => {
+    return draftKmPriorities.map((t) => {
+      const km = killerMoves.find((m) => m.id === t.gu_id);
+      return {
+        id: t.gu_id,
+        tacticKey: t.gu_id,
+        name: km?.name || t.gu_id,
+        subtitle: km ? `Bậc ${km.main_gu_rank} · ${km.components?.length || 1} Cổ` : undefined,
+        badge: km ? (km.available ? undefined : "Thiếu Cổ") : "Không tìm thấy",
+        useCondition: normalizeTacticCondition(t.use_condition),
+        conditionValue: t.condition_value ?? 0,
+      };
+    });
+  }, [draftKmPriorities, killerMoves]);
+
+  const availableKmsToAdd = React.useMemo<AddableTacticOption[]>(() => {
+    if (draftKmPriorities.length >= 4) return [];
+    const existing = new Set(draftKmPriorities.map((t) => t.gu_id));
+    return killerMoves
+      .filter((m) => !existing.has(m.id))
+      .map((m) => ({ id: m.id, name: m.name, rank: m.main_gu_rank }));
+  }, [draftKmPriorities, killerMoves]);
+
+  const moveItem = (list: CombatTactic[], index: number, dir: -1 | 1): CombatTactic[] => {
+    const nextIdx = index + dir;
+    if (nextIdx < 0 || nextIdx >= list.length) return list;
+    const copy = [...list];
+    [copy[index], copy[nextIdx]] = [copy[nextIdx], copy[index]];
+    return copy.map((item, idx) => ({ ...item, priority: idx + 1 }));
+  };
+
+  const handleSaveTactics = async () => {
+    setSavingCombatSettings(true);
+    try {
+      const guPriorities = draftGuPriorities.map((t, idx) => ({ ...t, priority: idx + 1 }));
+      const kmPriorities = draftKmPriorities.map((t, idx) => ({ ...t, priority: idx + 1 }));
+      await saveCombatSettings({
+        ...(combatSettings || {}),
+        gu_priorities: guPriorities,
+        killer_move_priorities: kmPriorities,
+        km_priorities: kmPriorities,
+      });
     } finally {
       setSavingCombatSettings(false);
     }
@@ -129,6 +242,57 @@ export const LobbySettingsPanel: React.FC = () => {
             className="h-4 w-4 shrink-0 rounded border-zinc-700 text-amber-500 focus:ring-amber-500 disabled:opacity-50"
           />
         </label>
+
+        <CombatTacticsOrderEditor
+          guRows={guRows}
+          kmRows={kmRows}
+          onMoveGu={(idx, dir) => setDraftGuPriorities((prev) => moveItem(prev, idx, dir))}
+          onUpdateGuCondition={(guId, useCondition, conditionValue) =>
+            setDraftGuPriorities((prev) =>
+              prev.map((t) =>
+                t.gu_id === guId ? { ...t, use_condition: useCondition, condition_value: conditionValue } : t,
+              ),
+            )
+          }
+          onRemoveGu={(guId) =>
+            setDraftGuPriorities((prev) =>
+              prev.filter((t) => t.gu_id !== guId).map((t, idx) => ({ ...t, priority: idx + 1 })),
+            )
+          }
+          onAddGu={(guId) =>
+            setDraftGuPriorities((prev) =>
+              prev.some((t) => t.gu_id === guId)
+                ? prev
+                : [...prev, { gu_id: guId, priority: prev.length + 1, use_condition: "", condition_value: 0 }],
+            )
+          }
+          availableGusToAdd={availableGusToAdd}
+          onMoveKm={(idx, dir) => setDraftKmPriorities((prev) => moveItem(prev, idx, dir))}
+          onUpdateKmCondition={(kmId, useCondition, conditionValue) =>
+            setDraftKmPriorities((prev) =>
+              prev.map((t) =>
+                t.gu_id === kmId ? { ...t, use_condition: useCondition, condition_value: conditionValue } : t,
+              ),
+            )
+          }
+          onRemoveKm={(kmId) =>
+            setDraftKmPriorities((prev) =>
+              prev.filter((t) => t.gu_id !== kmId).map((t, idx) => ({ ...t, priority: idx + 1 })),
+            )
+          }
+          onAddKm={(kmId) =>
+            setDraftKmPriorities((prev) =>
+              prev.some((t) => t.gu_id === kmId)
+                ? prev
+                : [...prev, { gu_id: kmId, priority: prev.length + 1, use_condition: "", condition_value: 0 }],
+            )
+          }
+          availableKmsToAdd={availableKmsToAdd}
+          disabled={combatSettingsLoading}
+          onSaveDefault={() => void handleSaveTactics()}
+          saving={savingCombatSettings}
+          saveLabel="Lưu chiến thuật"
+        />
       </div>
 
       <div className="border-t border-zinc-800 pt-4">

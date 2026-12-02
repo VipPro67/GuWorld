@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import { Player, CombatState, Combatant, GuSpec, GuInstance, useGameStore, guSpecFor } from "@/store/useGameStore";
+import { Player, CombatState, Combatant, GuSpec, GuInstance, CombatTactic, useGameStore, guSpecFor } from "@/store/useGameStore";
 import { Sparkles, Play, Swords, Eye, Shield, Zap, ChevronDown, ChevronUp, Wand2, WandSparkles, AlertTriangle, PawPrint, Users } from "lucide-react";
 import { CombatReplayView } from "./CombatReplayView";
 import { CombatReportView } from "./CombatReportView";
@@ -15,6 +15,11 @@ import { captureBonus, investigation, isCombatEligible, operationsBy } from "@/l
 import { useTribulationCombatResolution } from "@/hooks/useTribulationCombatResolution";
 import { InteractiveCombatPanel } from "./InteractiveCombatPanel";
 import { EnvDaoPanel } from "./EnvDaoPanel";
+import {
+  CombatTacticsOrderEditor,
+  normalizeTacticCondition,
+  type TacticOrderRow,
+} from "./CombatTacticsOrderEditor";
 // UI migrated to shared components
 
 interface CombatScreenProps {
@@ -41,6 +46,9 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 }) => {
   const [selectedGuIds, setSelectedGuIds] = useState<string[]>([]);
   const [selectedKmIds, setSelectedKmIds] = useState<string[]>([]);
+  const [guTacticsMap, setGuTacticsMap] = useState<Record<string, { use_condition: string; condition_value: number }>>({});
+  const [kmTacticsMap, setKmTacticsMap] = useState<Record<string, { use_condition: string; condition_value: number }>>({});
+  const [savingDefaultTactics, setSavingDefaultTactics] = useState(false);
 
   const [simulationLogs, setSimulationLogs] = useState<Record<string, unknown>[]>([]);
   const [simulationWinner, setSimulationWinner] = useState<string | null>(null);
@@ -82,6 +90,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   const fetchPlayerStatus = useGameStore((state) => state.fetchPlayerStatus);
   const combatSettings = useGameStore((state) => state.combatSettings);
   const fetchCombatSettings = useGameStore((state) => state.fetchCombatSettings);
+  const saveCombatSettings = useGameStore((state) => state.saveCombatSettings);
   const addToast = useGameStore((state) => state.addToast);
   const monsterDictionary = useGameStore((state) => state.monsterDictionary);
   const party = useGameStore((state) => state.party);
@@ -171,13 +180,119 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     setInteractiveTarget(firstTarget?.id || "");
   }, [interactiveSession?.pending_actor, interactiveSession?.allies, interactiveSession?.enemies, interactiveTarget]);
 
+  const buildGuPrioritiesPayload = useCallback((): CombatTactic[] => {
+    const out: CombatTactic[] = [];
+    const seen = new Set<string>();
+    const inv = player.gu_inventory || [];
+    for (const instanceId of selectedGuIds) {
+      const gu = inv.find((g) => g.instance_id === instanceId);
+      if (!gu || seen.has(gu.gu_id)) continue;
+      seen.add(gu.gu_id);
+      const cond = guTacticsMap[gu.gu_id];
+      out.push({
+        gu_id: gu.gu_id,
+        priority: out.length + 1,
+        use_condition: normalizeTacticCondition(cond?.use_condition),
+        condition_value: cond?.condition_value ?? 0,
+      });
+    }
+    return out;
+  }, [selectedGuIds, player.gu_inventory, guTacticsMap]);
+
+  const buildKmPrioritiesPayload = useCallback((): CombatTactic[] => {
+    const out: CombatTactic[] = [];
+    const seen = new Set<string>();
+    for (const kmId of selectedKmIds) {
+      if (!kmId || seen.has(kmId)) continue;
+      seen.add(kmId);
+      const cond = kmTacticsMap[kmId];
+      out.push({
+        gu_id: kmId,
+        priority: out.length + 1,
+        use_condition: normalizeTacticCondition(cond?.use_condition),
+        condition_value: cond?.condition_value ?? 0,
+      });
+    }
+    return out;
+  }, [selectedKmIds, kmTacticsMap]);
+
+  const buildCombatLoadout = useCallback(() => ({
+    GuIds: selectedGuIds,
+    KillerMoveIds: selectedKmIds,
+    GuPriorities: buildGuPrioritiesPayload(),
+    KmPriorities: buildKmPrioritiesPayload(),
+    ImmortalGuId: null,
+    NoGuSkills: selectedGuIds.length === 0,
+    AutoHealHP: autoHealHP,
+    HealThreshold: healThreshold,
+    AutoRestoreMana: autoRestoreMana,
+    ManaThreshold: manaThreshold,
+  }), [
+    selectedGuIds,
+    selectedKmIds,
+    buildGuPrioritiesPayload,
+    buildKmPrioritiesPayload,
+    autoHealHP,
+    healThreshold,
+    autoRestoreMana,
+    manaThreshold,
+  ]);
+
+  const handleMoveGu = (index: number, dir: -1 | 1) => {
+    if (isPvpLoadoutLocked) return;
+    const nextIdx = index + dir;
+    if (nextIdx < 0 || nextIdx >= selectedGuIds.length) return;
+    const next = [...selectedGuIds];
+    [next[index], next[nextIdx]] = [next[nextIdx], next[index]];
+    setSelectedGuIds(next);
+  };
+
+  const handleMoveKm = (index: number, dir: -1 | 1) => {
+    if (isPvpLoadoutLocked) return;
+    const nextIdx = index + dir;
+    if (nextIdx < 0 || nextIdx >= selectedKmIds.length) return;
+    const next = [...selectedKmIds];
+    [next[index], next[nextIdx]] = [next[nextIdx], next[index]];
+    setSelectedKmIds(next);
+  };
+
+  const handleUpdateGuCondition = (guId: string, useCondition: string, conditionValue: number) => {
+    setGuTacticsMap((prev) => ({
+      ...prev,
+      [guId]: { use_condition: useCondition, condition_value: conditionValue },
+    }));
+  };
+
+  const handleUpdateKmCondition = (kmId: string, useCondition: string, conditionValue: number) => {
+    setKmTacticsMap((prev) => ({
+      ...prev,
+      [kmId]: { use_condition: useCondition, condition_value: conditionValue },
+    }));
+  };
+
+  const handleSaveDefaultTactics = async () => {
+    setSavingDefaultTactics(true);
+    try {
+      const guPriorities = buildGuPrioritiesPayload();
+      const kmPriorities = buildKmPrioritiesPayload();
+      await saveCombatSettings({
+        ...(combatSettings || {}),
+        auto_heal_hp: autoHealHP,
+        heal_threshold: healThreshold,
+        auto_restore_mana: autoRestoreMana,
+        mana_threshold: manaThreshold,
+        gu_priorities: guPriorities,
+        killer_move_priorities: kmPriorities,
+        km_priorities: kmPriorities,
+      });
+    } finally {
+      setSavingDefaultTactics(false);
+    }
+  };
+
   const handleStartInteractive = async () => {
     if (player.active_combat?.enemy_type === "PVP" && player.active_combat.combat_owner_id && player.active_combat.combat_owner_id !== player.id) return false;
-    const loadout = {
-      GuIds: selectedGuIds, KillerMoveIds: selectedKmIds, ImmortalGuId: null,
-      NoGuSkills: selectedGuIds.length === 0, AutoHealHP: autoHealHP,
-      HealThreshold: healThreshold, AutoRestoreMana: autoRestoreMana, ManaThreshold: manaThreshold,
-    };
+    const loadout = buildCombatLoadout();
     const session = await startCombatSession(loadout);
     if (session) {
       interactiveSessionIdRef.current = String(session.session_id || "") || undefined;
@@ -239,9 +354,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   const pvpPreparationKey = String(player.active_combat?.combat_id ||
     (player.active_combat as { combat_started_at?: string } | null)?.combat_started_at || "");
   const handleLockPvpPreparation = async () => {
-    await lockPvpPreparation({ GuIds: selectedGuIds, KillerMoveIds: selectedKmIds, ImmortalGuId: null,
-      NoGuSkills: selectedGuIds.length === 0, AutoHealHP: autoHealHP, HealThreshold: healThreshold,
-      AutoRestoreMana: autoRestoreMana, ManaThreshold: manaThreshold });
+    await lockPvpPreparation(buildCombatLoadout());
   };
 
   useEffect(() => {
@@ -342,16 +455,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
   }, [investigationLevel, enemy]);
 
   const handleStartSimulation = async (): Promise<boolean> => {
-    const loadout = {
-      GuIds: selectedGuIds,
-      KillerMoveIds: selectedKmIds,
-      ImmortalGuId: null,
-      NoGuSkills: selectedGuIds.length === 0,
-      AutoHealHP: autoHealHP,
-      HealThreshold: healThreshold,
-      AutoRestoreMana: autoRestoreMana,
-      ManaThreshold: manaThreshold,
-    };
+    const loadout = buildCombatLoadout();
 
     let result;
     if (isPracticeMode) {
@@ -872,9 +976,14 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
 
     const loadout = combatSettings?.gu_priorities;
     if (loadout && loadout.length > 0) {
+      const nextTactics: Record<string, { use_condition: string; condition_value: number }> = {};
       const instanceIds: string[] = [];
       for (const t of loadout) {
         if (!t.gu_id) continue;
+        nextTactics[t.gu_id] = {
+          use_condition: normalizeTacticCondition(t.use_condition),
+          condition_value: t.condition_value ?? 0,
+        };
         const best = eligibleGus
           .filter(g => g.gu_id === t.gu_id)
           .sort((a, b) => b.rank - a.rank)[0];
@@ -882,6 +991,7 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
           instanceIds.push(best.instance_id);
         }
       }
+      setGuTacticsMap(nextTactics);
 
       if (instanceIds.length > 0) {
         recommendLoadout();
@@ -908,6 +1018,15 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
     }
     const kmLoadout = combatSettings?.killer_move_priorities || combatSettings?.km_priorities;
     if (kmLoadout && kmLoadout.length > 0) {
+      const nextKmTactics: Record<string, { use_condition: string; condition_value: number }> = {};
+      for (const t of kmLoadout) {
+        if (!t.gu_id) continue;
+        nextKmTactics[t.gu_id] = {
+          use_condition: normalizeTacticCondition(t.use_condition),
+          condition_value: t.condition_value ?? 0,
+        };
+      }
+      setKmTacticsMap(nextKmTactics);
       const activeIds = kmLoadout.map(t => t.gu_id).filter(Boolean);
       setSelectedKmIds(activeIds);
       hasKmLoaded.current = true;
@@ -1543,8 +1662,10 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
                       </div>
                     )}
                     {isSelected && (
-                      <div className="absolute top-1 right-1 w-4 h-4 bg-emerald-500 rounded-full flex items-center justify-center">
-                        <span className="text-[8px] text-white font-bold">✓</span>
+                      <div className="absolute top-1 right-1 min-w-4 h-4 px-1 bg-emerald-500 rounded-full flex items-center justify-center">
+                        <span className="text-[9px] text-white font-bold font-mono">
+                          {selectedGuIds.indexOf(gu.instance_id) + 1}
+                        </span>
                       </div>
                     )}
                   </div>
@@ -1622,6 +1743,54 @@ export const CombatScreen: React.FC<CombatScreenProps> = ({
               })}
             </div>
           )}
+        </div>
+
+        {/* Auto Turn-Based Gu & Killer Move Order */}
+        <div className="mb-6">
+          <CombatTacticsOrderEditor
+            guRows={selectedGuIds.reduce<TacticOrderRow[]>((acc, instanceId) => {
+              const gu = eligibleGus.find((g) => g.instance_id === instanceId);
+              if (!gu) return acc;
+              const spec = guSpecFor(gu.gu_id, gu.rank);
+              const tactic = guTacticsMap[gu.gu_id];
+              acc.push({
+                id: gu.instance_id,
+                tacticKey: gu.gu_id,
+                name: spec?.name || gu.gu_id,
+                subtitle: `Bậc ${gu.rank || spec?.rank || 1}${spec?.primary_role ? ` · ${spec.primary_role}` : ""}`,
+                useCondition: tactic?.use_condition || "",
+                conditionValue: tactic?.condition_value ?? 0,
+              });
+              return acc;
+            }, [])}
+            kmRows={selectedKmIds.reduce<TacticOrderRow[]>((acc, kmId) => {
+              const km = killerMoves.find((m) => m.id === kmId);
+              if (!km) return acc;
+              const tactic = kmTacticsMap[km.id];
+              acc.push({
+                id: km.id,
+                tacticKey: km.id,
+                name: km.name,
+                subtitle: `Bậc ${km.main_gu_rank} · ${km.components?.length || 1} Cổ`,
+                useCondition: tactic?.use_condition || "",
+                conditionValue: tactic?.condition_value ?? 0,
+              });
+              return acc;
+            }, [])}
+            onMoveGu={handleMoveGu}
+            onUpdateGuCondition={handleUpdateGuCondition}
+            onRemoveGu={(instanceId) => toggleGu(instanceId)}
+            onMoveKm={handleMoveKm}
+            onUpdateKmCondition={handleUpdateKmCondition}
+            onRemoveKm={(kmId) => {
+              if (isPvpLoadoutLocked) return;
+              setSelectedKmIds((prev) => prev.filter((id) => id !== kmId));
+            }}
+            disabled={isPvpLoadoutLocked}
+            onSaveDefault={handleSaveDefaultTactics}
+            saving={savingDefaultTactics}
+            saveLabel="Lưu mặc định"
+          />
         </div>
 
         {/* Auto Combat Settings */}

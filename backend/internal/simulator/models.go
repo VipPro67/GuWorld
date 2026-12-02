@@ -7,11 +7,21 @@ import (
 	"github.com/vippro67/GuWorld/backend/internal/statusfx"
 )
 
+// LoadoutTactic represents a per-battle priority and activation condition override.
+type LoadoutTactic struct {
+	GuID           string  `json:"gu_id"`
+	Priority       int     `json:"priority"`
+	UseCondition   string  `json:"use_condition,omitempty"`
+	ConditionValue float64 `json:"condition_value,omitempty"`
+}
+
 // CombatLoadout represents the input data from the player before the battle starts.
 type CombatLoadout struct {
-	GuIds         []string `json:"GuIds"`
-	KillerMoveIds []string `json:"KillerMoveIds,omitempty"`
-	ImmortalGuId  *string  `json:"ImmortalGuId,omitempty"`
+	GuIds         []string        `json:"GuIds"`
+	KillerMoveIds []string        `json:"KillerMoveIds,omitempty"`
+	GuPriorities  []LoadoutTactic `json:"GuPriorities,omitempty"`
+	KmPriorities  []LoadoutTactic `json:"KmPriorities,omitempty"`
+	ImmortalGuId  *string         `json:"ImmortalGuId,omitempty"`
 	// NoGuSkills means the player deliberately chose no Gu for this fight:
 	// only basic attacks (and passive mechanics / killer moves) are used
 	// instead of falling back to saved combat settings.

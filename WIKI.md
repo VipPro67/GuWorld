@@ -108,7 +108,7 @@ Một số kỹ năng dùng hiệu ứng ghép từ dữ liệu: Nhân Ngôn Kh�
 
 ### Phòng Tập và chiến thuật tự động
 
-Phòng Tập tạo encounter luyện tập để thử chiến thuật. Cài đặt combat cho phép cấu hình ưu tiên/điều kiện sử dụng Gu và sát chiêu; trận tự động vẫn chịu kiểm tra tài nguyên và rule của server.
+Phòng Tập tạo encounter luyện tập để thử chiến thuật. Cài đặt combat (trong màn chuẩn bị trận đấu và bảng Cài đặt sảnh) cho phép sắp xếp thứ tự ưu tiên và điều kiện sử dụng (`Luôn dùng`, `HP bản thân ≤ %`, `Chân nguyên ≥ %`, `HP địch ≤ %`) cho Cổ trùng và Sát chiêu; mỗi lượt tự động chọn tối đa 3 chiêu từ trên xuống đạt điều kiện/tài nguyên, và các chiêu hỗ trợ bản thân (`SELF`) luôn chạy trước chiêu đánh địch trong cùng lượt.
 
 ### Party
 

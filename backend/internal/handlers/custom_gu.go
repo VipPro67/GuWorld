@@ -353,6 +353,18 @@ type customGuQuery interface {
 	queryRows
 }
 
+func loadPlayerDaoMarks(q customGuQuery, playerID uuid.UUID, playerRank int) models.DaoMarksMap {
+	daoMarks := models.DaoMarksMap{}
+	if playerRank < 6 {
+		return daoMarks
+	}
+	var daoRaw []byte
+	if err := q.QueryRow(`SELECT COALESCE(dao_marks, '{}'::jsonb) FROM immortal_apertures WHERE player_id = $1`, playerID).Scan(&daoRaw); err == nil {
+		_ = json.Unmarshal(daoRaw, &daoMarks)
+	}
+	return daoMarks
+}
+
 func validateCustomGuDesignForPlayer(
 	q customGuQuery,
 	playerID uuid.UUID,
@@ -411,19 +423,17 @@ func PreviewCustomGu(c *gin.Context) {
 	var (
 		playerRank   int
 		masteriesRaw []byte
-		daoRaw       []byte
 	)
 	if err := db.DB.QueryRow(`
-		SELECT rank, COALESCE(path_masteries,'{}'::jsonb), COALESCE(dao_marks,'{}'::jsonb)
+		SELECT rank, COALESCE(path_masteries,'{}'::jsonb)
 		FROM players WHERE id = $1
-	`, playerID).Scan(&playerRank, &masteriesRaw, &daoRaw); err != nil {
+	`, playerID).Scan(&playerRank, &masteriesRaw); err != nil {
 		httperr.Respond(c, httperr.Internal("Không đọc được người chơi", err))
 		return
 	}
 	masteries := models.PathMasteriesMap{}
-	daoMarks := models.DaoMarksMap{}
 	_ = json.Unmarshal(masteriesRaw, &masteries)
-	_ = json.Unmarshal(daoRaw, &daoMarks)
+	daoMarks := loadPlayerDaoMarks(db.DB, playerID, playerRank)
 
 	eval, acc, reqRealm, curRealm, err := validateCustomGuDesignForPlayer(db.DB, playerID, playerRank, masteries, daoMarks["wisdom"], req)
 	thoughtCost, pCost, iCost := gamefx.CustomGuConceiveCosts(req.Rank)
@@ -480,20 +490,18 @@ func CreateCustomGu(c *gin.Context) {
 		pStones      float64
 		iStones      float64
 		masteriesRaw []byte
-		daoRaw       []byte
 	)
 	if err := tx.QueryRow(`
 		SELECT username, rank, current_thought, primeval_stones, immortal_stones,
-		       COALESCE(path_masteries,'{}'::jsonb), COALESCE(dao_marks,'{}'::jsonb)
+		       COALESCE(path_masteries,'{}'::jsonb)
 		FROM players WHERE id = $1 FOR UPDATE
-	`, playerID).Scan(&playerName, &playerRank, &thought, &pStones, &iStones, &masteriesRaw, &daoRaw); err != nil {
+	`, playerID).Scan(&playerName, &playerRank, &thought, &pStones, &iStones, &masteriesRaw); err != nil {
 		httperr.Respond(c, httperr.Internal("Không đọc được người chơi", err))
 		return
 	}
 	masteries := models.PathMasteriesMap{}
-	daoMarks := models.DaoMarksMap{}
 	_ = json.Unmarshal(masteriesRaw, &masteries)
-	_ = json.Unmarshal(daoRaw, &daoMarks)
+	daoMarks := loadPlayerDaoMarks(tx, playerID, playerRank)
 
 	eval, acc, _, _, err := validateCustomGuDesignForPlayer(tx, playerID, playerRank, masteries, daoMarks["wisdom"], req)
 	if err != nil {

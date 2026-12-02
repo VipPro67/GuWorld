@@ -1150,32 +1150,30 @@ func buildSimCombatant(tx *sql.Tx, player *models.Player, isVirtual bool, isInit
 		ManaCost:   0,
 	})
 
-	// Apply persistent tactics (priority + conditions) to actions
+	// Apply per-battle loadout tactics when provided, otherwise fall back to saved combat settings.
 	settings := player.CombatSettings
-	kmTactics := settings.KillerMovePriorities
-	if len(kmTactics) == 0 {
-		kmTactics = settings.KmPriorities
+	savedKmTactics := settings.KillerMovePriorities
+	if len(savedKmTactics) == 0 {
+		savedKmTactics = settings.KmPriorities
 	}
+
+	guTactics := resolveGuCombatTactics(reqLoadout, selectedGuInstances, settings.GuPriorities)
+	kmTactics := resolveKillerMoveCombatTactics(reqLoadout, savedKmTactics)
+
 	for i := range allActions {
 		act := &allActions[i]
 		switch act.ActionType {
 		case "GU_SKILL":
-			for _, t := range settings.GuPriorities {
-				if t.GuID == act.SourceID || (act.InstanceID != "" && t.GuID == act.InstanceID) {
-					act.Priority = t.Priority
-					act.UseCondition = t.UseCondition
-					act.ConditionValue = t.ConditionValue
-					break
-				}
+			if t, ok := findMatchingTactic(guTactics, act.SourceID, act.InstanceID); ok {
+				act.Priority = t.Priority
+				act.UseCondition = t.UseCondition
+				act.ConditionValue = t.ConditionValue
 			}
 		case "KILLER_MOVE":
-			for _, t := range kmTactics {
-				if t.GuID == act.KillerMoveID || t.GuID == act.SourceID {
-					act.Priority = t.Priority
-					act.UseCondition = t.UseCondition
-					act.ConditionValue = t.ConditionValue
-					break
-				}
+			if t, ok := findMatchingTactic(kmTactics, act.KillerMoveID, act.SourceID); ok {
+				act.Priority = t.Priority
+				act.UseCondition = t.UseCondition
+				act.ConditionValue = t.ConditionValue
 			}
 		}
 		if act.ActionType == "BASIC_ATTACK" {
@@ -1402,4 +1400,79 @@ func buildSimCombatant(tx *sql.Tx, player *models.Player, isVirtual bool, isInit
 	}
 
 	return simCombatant, nil
+}
+
+func convertLoadoutTactics(items []simulator.LoadoutTactic) []models.GuTactic {
+	if len(items) == 0 {
+		return nil
+	}
+	raw := make([]models.GuTactic, 0, len(items))
+	for _, item := range items {
+		raw = append(raw, models.GuTactic{
+			GuID:           item.GuID,
+			Priority:       item.Priority,
+			UseCondition:   item.UseCondition,
+			ConditionValue: item.ConditionValue,
+		})
+	}
+	return models.NormalizeGuTactics(raw)
+}
+
+func findMatchingTactic(tactics []models.GuTactic, keys ...string) (models.GuTactic, bool) {
+	for _, t := range tactics {
+		for _, k := range keys {
+			if k != "" && t.GuID == k {
+				return t, true
+			}
+		}
+	}
+	return models.GuTactic{}, false
+}
+
+func deriveTacticsFromIDs(ids []string, saved []models.GuTactic) []models.GuTactic {
+	raw := make([]models.GuTactic, 0, len(ids))
+	for idx, id := range ids {
+		tactic := models.GuTactic{
+			GuID:     id,
+			Priority: idx + 1,
+		}
+		if prev, ok := findMatchingTactic(saved, id); ok {
+			tactic.UseCondition = prev.UseCondition
+			tactic.ConditionValue = prev.ConditionValue
+		}
+		raw = append(raw, tactic)
+	}
+	return models.NormalizeGuTactics(raw)
+}
+
+func resolveGuCombatTactics(reqLoadout *simulator.CombatLoadout, selectedGuInstances []models.GuInstance, saved []models.GuTactic) []models.GuTactic {
+	if reqLoadout != nil && len(reqLoadout.GuPriorities) > 0 {
+		return convertLoadoutTactics(reqLoadout.GuPriorities)
+	}
+	if reqLoadout != nil && len(reqLoadout.GuIds) > 0 {
+		raw := make([]models.GuTactic, 0, len(selectedGuInstances))
+		for idx, inst := range selectedGuInstances {
+			tactic := models.GuTactic{
+				GuID:     inst.GuID,
+				Priority: idx + 1,
+			}
+			if prev, ok := findMatchingTactic(saved, inst.GuID, inst.InstanceID); ok {
+				tactic.UseCondition = prev.UseCondition
+				tactic.ConditionValue = prev.ConditionValue
+			}
+			raw = append(raw, tactic)
+		}
+		return models.NormalizeGuTactics(raw)
+	}
+	return models.NormalizeGuTactics(saved)
+}
+
+func resolveKillerMoveCombatTactics(reqLoadout *simulator.CombatLoadout, saved []models.GuTactic) []models.GuTactic {
+	if reqLoadout != nil && len(reqLoadout.KmPriorities) > 0 {
+		return convertLoadoutTactics(reqLoadout.KmPriorities)
+	}
+	if reqLoadout != nil && len(reqLoadout.KillerMoveIds) > 0 {
+		return deriveTacticsFromIDs(reqLoadout.KillerMoveIds, saved)
+	}
+	return models.NormalizeGuTactics(saved)
 }
