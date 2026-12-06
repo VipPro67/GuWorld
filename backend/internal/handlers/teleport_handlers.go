@@ -431,9 +431,7 @@ func BuildTeleportArray(c *gin.Context) {
 			}
 		}
 
-		_, err = tx.Exec(`UPDATE players SET primeval_stones = $1, immortal_stones = $2, path_masteries = $3 WHERE id = $4`,
-			player.PrimevalStones, player.ImmortalStones, player.PathMasteries, player.ID)
-		if err != nil {
+		if err = persistPlayerStonesAndMasteriesTx(tx, &player); err != nil {
 			httperr.Respond(c, httperr.Internal("Lỗi cập nhật tài sản nhân vật", err))
 			return
 		}
@@ -527,9 +525,7 @@ func BuildTeleportArray(c *gin.Context) {
 	player.ImmortalStones -= failCostTT
 	player.PathMasteries["formation"] += failMasteryGain
 
-	_, err = tx.Exec(`UPDATE players SET primeval_stones = $1, immortal_stones = $2, path_masteries = $3 WHERE id = $4`,
-		player.PrimevalStones, player.ImmortalStones, player.PathMasteries, player.ID)
-	if err != nil {
+	if err = persistPlayerStonesAndMasteriesTx(tx, &player); err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi cập nhật tài sản nhân vật", err))
 		return
 	}
@@ -1094,10 +1090,6 @@ func TravelTeleport(c *gin.Context) {
 		httperr.Respond(c, httperr.Internal(errMove.Error(), errMove))
 		return
 	}
-	if _, err := tx.Exec(`UPDATE players SET hp=$1,current_mana=$2 WHERE id=$3`, player.HP, player.CurrentMana, player.ID); err != nil {
-		httperr.Respond(c, httperr.Internal("Không thể lưu effect Trận Pháp sau truyền tống", err))
-		return
-	}
 
 	logMsg := fmt.Sprintf("🌀 Không gian vặn xoắn! Đạo hữu vừa truyền tống từ [%s] (%d, %d) [%s] đến [%s] (%d, %d) [%s].", source.Name, source.X, source.Y, source.RegionID, dest.Name, player.X, player.Y, dest.RegionID)
 	if transition.DebuffMessage != "" {
@@ -1351,8 +1343,7 @@ func RepairTeleportArray(c *gin.Context) {
 		return
 	}
 
-	_, err = tx.Exec(`UPDATE players SET primeval_stones = $1, path_masteries = $2 WHERE id = $3`, player.PrimevalStones, player.PathMasteries, player.ID)
-	if err != nil {
+	if err = persistPlayerStonesAndMasteriesTx(tx, &player); err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi cập nhật tài sản nhân vật", err))
 		return
 	}
@@ -1473,9 +1464,7 @@ func WithdrawTeleportVault(c *gin.Context) {
 		return
 	}
 
-	_, err = tx.Exec(`UPDATE players SET primeval_stones = $1, immortal_stones = $2 WHERE id = $3`,
-		player.PrimevalStones, player.ImmortalStones, player.ID)
-	if err != nil {
+	if err = persistPlayerStonesAndMasteriesTx(tx, &player); err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi cộng tiền cho đạo hữu", err))
 		return
 	}
@@ -1593,9 +1582,7 @@ func DismantleTeleportArray(c *gin.Context) {
 		return
 	}
 
-	_, err = tx.Exec(`UPDATE players SET primeval_stones = $1, immortal_stones = $2 WHERE id = $3`,
-		player.PrimevalStones, player.ImmortalStones, player.ID)
-	if err != nil {
+	if err = persistPlayerStonesAndMasteriesTx(tx, &player); err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi cập nhật tài sản nhân vật", err))
 		return
 	}

@@ -396,40 +396,16 @@ func closeExpiredPublicAperture(ctx context.Context, apertureID string) error {
 		return fmt.Errorf("loading public aperture return location: %w", err)
 	}
 
-	guestRows, err := tx.QueryContext(ctx, `
-		SELECT player_id::text FROM aperture_guest_roster WHERE aperture_id = $1
-		UNION
-		SELECT id::text FROM players WHERE map_instance_id = $1
-	`, apertureID)
+	apertureUUID, err := uuid.Parse(apertureID)
 	if err != nil {
-		return fmt.Errorf("loading public aperture guests: %w", err)
+		return fmt.Errorf("parsing public aperture id: %w", err)
 	}
-	var guestIDs []string
-	for guestRows.Next() {
-		var guestID string
-		if err := guestRows.Scan(&guestID); err != nil {
-			guestRows.Close()
-			return fmt.Errorf("reading public aperture guest: %w", err)
-		}
-		guestIDs = append(guestIDs, guestID)
-	}
-	if err := guestRows.Err(); err != nil {
-		guestRows.Close()
-		return fmt.Errorf("iterating public aperture guests: %w", err)
-	}
-	guestRows.Close()
-
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE players p
-		SET current_region = $2, map_instance_id = NULL, x = $3::int, y = $4::int,
-		    world_zone_id = $2, world_instance_id = '',
-		    world_safe_x = $3::double precision, world_safe_y = $4::double precision,
-		    world_location_revision = world_location_revision + 1, version = version + 1
-		WHERE p.map_instance_id = $1 OR EXISTS (
-			SELECT 1 FROM aperture_guest_roster g WHERE g.aperture_id = $1 AND g.player_id = p.id
-		)
-	`, apertureID, returnRegion, returnX, returnY); err != nil {
-		return fmt.Errorf("ejecting public aperture guests: %w", err)
+	_, postCommitEject, err := EjectApertureOccupants(
+		ctx, tx, apertureUUID, returnRegion, int(returnX), int(returnY),
+		true, "Hành trình dừng do Tàn tích Tiên Khiếu đã đóng", "Tàn tích Tiên Khiếu đã đóng; đạo hữu được đưa về Môn Hộ.",
+	)
+	if err != nil {
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE public_aperture_site_configs
@@ -451,15 +427,7 @@ func closeExpiredPublicAperture(ctx context.Context, apertureID string) error {
 		return fmt.Errorf("committing public aperture close: %w", err)
 	}
 
-	for _, guestID := range guestIDs {
-		if guestUUID, err := uuid.Parse(guestID); err == nil {
-			_ = cache.PublishEventQuick("player:"+guestID, PlayerRealtimeEvent{
-				Type: PlayerEventUpdated, Message: "Tàn tích Tiên Khiếu đã đóng; đạo hữu được đưa về Môn Hộ.",
-				Revision: nextPlayerEventRevision(), ChangedDomains: []PlayerEventDomain{PlayerDomain},
-			})
-			syncSpatialPlayer(guestUUID, returnRegion, int(returnX), int(returnY), uuid.Nil)
-		}
-	}
+	postCommitEject()
 	publishAperturePortalMarkerChange("portal_despawn", returnRegion)
 	return nil
 }

@@ -28,20 +28,14 @@ func GetImmortalAperture(c *gin.Context) {
 		return
 	}
 
-	// 1. Fetch player (read-only query)
-	var player models.Player
-	var currentRegion string
-	var mapInstanceID sql.NullString
-	err := db.DB.QueryRowContext(c.Request.Context(), `
-		SELECT id, rank, aptitude_percent, human_qi, primeval_stones, immortal_stones, current_mana, time_speed_multiplier, COALESCE(race, ''), COALESCE(current_region, ''), map_instance_id::text
-		FROM players WHERE id = $1
-	`, playerID).Scan(&player.ID, &player.Rank, &player.AptitudePercent, &player.HumanQi, &player.PrimevalStones, &player.ImmortalStones, &player.CurrentMana, &player.TimeSpeedMultiplier, &player.Race, &currentRegion, &mapInstanceID)
+	// 1. Fetch hydrated player (equipped Gu, constitution, race, statuses) so gamefx.Get has full context
+	player, err := PlayerSvc.LoadEquipped(db.DB, playerID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Cổ sư không tồn tại"})
 		return
 	}
 
-	if currentRegion == "aperture_interior" && mapInstanceID.Valid {
+	if player.CurrentRegion == "aperture_interior" && player.MapInstanceID != "" {
 		var ap models.ImmortalAperture
 		var createdAt, updatedAt time.Time
 		var publicRuinExpiresAt sql.NullTime
@@ -55,7 +49,7 @@ func GetImmortalAperture(c *gin.Context) {
 			FROM immortal_apertures a
 			JOIN aperture_guest_roster g ON g.aperture_id = a.id AND g.player_id = $1
 			WHERE a.id = $2 AND a.player_id IS NULL
-	`, playerID, mapInstanceID.String).Scan(
+	`, playerID, player.MapInstanceID).Scan(
 			&ap.ID, &ap.PlayerID, &ap.ApertureRank, &ap.PublicState, &publicRuinExpiresAt, &ap.Grade, &ap.TimeRate, &ap.ApertureHP, &ap.MaxApertureHP,
 			&ap.AreaSize, &ap.ImmortalEssence, &ap.EssenceProductionPerYear, &ap.InternalYearsPassed, &ap.NextTribulationYear,
 			&ap.RankStartYear, &ap.EarthCalamityCount, &ap.HeavenlyTribulationCount, &ap.GrandTribulationCount,
@@ -755,4 +749,152 @@ func UnanchorAperture(c *gin.Context) {
 		"x":                 destX,
 		"y":                 destY,
 	})
+}
+
+// apertureInstanceForPlayer returns the aperture instance the player is
+// currently inside, if they are its owner or a registered guest.
+func apertureInstanceForPlayer(tx *sql.Tx, playerID uuid.UUID) (string, bool, error) {
+	var apertureID string
+	var isOwner bool
+	err := tx.QueryRow(`
+		SELECT a.id::text, COALESCE(a.player_id = p.id, false)
+		FROM players p
+		JOIN immortal_apertures a ON a.id = p.map_instance_id
+		WHERE p.id = $1 AND p.current_region = 'aperture_interior'
+		  AND (a.player_id = p.id OR EXISTS (
+			SELECT 1 FROM aperture_guest_roster g
+			WHERE g.aperture_id = a.id AND g.player_id = p.id
+		  ))
+	`, playerID).Scan(&apertureID, &isOwner)
+	if err == sql.ErrNoRows {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return apertureID, isOwner, nil
+}
+
+// LayerQiMultipliers returns the rate multipliers for Heaven Qi and Earth Qi
+// based on the vertical world layer where the immortal aperture is anchored.
+func LayerQiMultipliers(layer string) (heavenMultiplier float64, earthMultiplier float64) {
+	switch layer {
+	case "dia_uyen":
+		return 0.20, 3.50
+	case "bai_thien":
+		return 3.00, 0.30
+	case "hac_thien":
+		return 1.00, 0.50
+	default:
+		return 1.00, 1.00
+	}
+}
+
+// LayerTribulationTimeRateMultiplier returns the time flow factor affecting tribulation
+// progression when an aperture is anchored in a vertical world layer.
+func LayerTribulationTimeRateMultiplier(layer string) float64 {
+	if layer == "hac_thien" {
+		return 1.0 / 1.5
+	}
+	return 1.0
+}
+
+// LayerPlacementDescription returns a lore-accurate description of the layer environment
+// where the aperture was anchored.
+func LayerPlacementDescription(layer string, darkMarksGained, starMarksGained int64) string {
+	switch layer {
+	case "dia_uyen":
+		return "Vạn Trượng Địa Uyên (Địa Khí dồi dào +350%, Thiên Khí hiếm hoi +20%)"
+	case "bai_thien":
+		return "Thái Cổ Bạch Thiên (Thiên Khí dồi dào +300%, Địa Khí thiếu hụt +30%)"
+	case "hac_thien":
+		if darkMarksGained > 0 || starMarksGained > 0 {
+			return fmt.Sprintf("Thái Cổ Hắc Thiên (Thiên Khí dị biến: +%d Đạo Ngân Ám Đạo, +%d Đạo Ngân Tinh Đạo; chu kỳ tai kiếp kéo dài +50%%)", darkMarksGained, starMarksGained)
+		}
+		return "Thái Cổ Hắc Thiên (Thiên Khí dị biến pha trộn Ám/Tinh Đạo; chu kỳ tai kiếp kéo dài +50%)"
+	default:
+		return "Ngũ Vực Phàm Trần (Thiên Địa Nhị Khí cân bằng tiêu chuẩn)"
+	}
+}
+
+type immortalApertureViewProjection struct {
+	aperture                 models.ImmortalAperture
+	effectiveTimeRate        float64
+	shouldPersist            bool
+	shouldTriggerTribulation bool
+}
+
+func projectImmortalApertureView(ap models.ImmortalAperture, player models.Player, updatedAt time.Time, timeSpeedBonus float64, hasActiveTribulation, canReconcileTribulation bool, now time.Time) immortalApertureViewProjection {
+	originalState := ap.State
+	originalEssence := ap.ImmortalEssence
+	originalYears := ap.InternalYearsPassed
+	immortal := gamefx.Get(&player).Immortal
+
+	ap.ImmortalEssence = int(player.CurrentMana)
+	if canReconcileTribulation {
+		if hasActiveTribulation && ap.State == "STABLE" {
+			ap.State = "TRIBULATION_ACTIVE"
+		} else if !hasActiveTribulation && ap.State == "TRIBULATION_ACTIVE" && ap.ApertureHP >= ap.MaxApertureHP {
+			ap.State = "STABLE"
+		}
+	}
+
+	effectiveTimeRate := 0.0
+	if ap.TimeRate > 0 {
+		timeSpeedMultiplier := 1.0
+		if !immortal {
+			timeSpeedMultiplier = player.TimeSpeedMultiplier
+			if timeSpeedMultiplier <= 0 {
+				timeSpeedMultiplier = 1.0
+			}
+			timeSpeedMultiplier += timeSpeedBonus
+		}
+		effectiveTimeRate = ap.TimeRate * timeSpeedMultiplier
+		if ap.IsPlaced {
+			// Hạ Khiếu follows world time, adjusted by its vertical layer.
+			effectiveTimeRate = LayerTribulationTimeRateMultiplier(worldMapIDForRegion(aperturePlacedRegion(ap)))
+		}
+	}
+
+	if ap.State == "STABLE" || ap.State == "DAMAGED" {
+		elapsedSeconds := now.Sub(updatedAt).Seconds()
+		if elapsedSeconds > 0 && effectiveTimeRate > 0 {
+			ap.InternalYearsPassed += elapsedSeconds * effectiveTimeRate / 86400.0
+			ap.UpdatedAt = now
+		}
+	}
+
+	if ap.IsPlaced && ap.PlacedAt != nil {
+		elapsedMinutes := now.Sub(*ap.PlacedAt).Minutes()
+		if elapsedMinutes > 0 {
+			heavenMultiplier, earthMultiplier := LayerQiMultipliers(worldMapIDForRegion(aperturePlacedRegion(ap)))
+			ap.HeavenQi = math.Min(ap.MaxHeavenQi, ap.HeavenQi+elapsedMinutes*(ap.MaxHeavenQi*0.01)*heavenMultiplier)
+			ap.EarthQi = math.Min(ap.MaxEarthQi, ap.EarthQi+elapsedMinutes*(ap.MaxEarthQi*0.01)*earthMultiplier)
+		}
+	}
+
+	shouldPersist := ap.State != originalState || ap.ImmortalEssence != originalEssence || (now.Sub(updatedAt) >= 60*time.Second && ap.InternalYearsPassed != originalYears)
+	shouldTriggerTribulation := !immortal && (ap.State == "STABLE" || ap.State == "DAMAGED") && ap.NextTribulationYear > 0 && ap.InternalYearsPassed >= ap.NextTribulationYear
+	return immortalApertureViewProjection{
+		aperture:                 ap,
+		effectiveTimeRate:        effectiveTimeRate,
+		shouldPersist:            shouldPersist,
+		shouldTriggerTribulation: shouldTriggerTribulation,
+	}
+}
+
+func aperturePlacedRegion(ap models.ImmortalAperture) string {
+	if ap.PlacedRegion == nil {
+		return ""
+	}
+	return *ap.PlacedRegion
+}
+
+func apertureNextTribulationAt(ap models.ImmortalAperture, effectiveTimeRate float64, immortal bool) *time.Time {
+	if immortal || (ap.State != "STABLE" && ap.State != "DAMAGED") || effectiveTimeRate <= 0 || ap.NextTribulationYear <= ap.InternalYearsPassed {
+		return nil
+	}
+	remainingYears := ap.NextTribulationYear - ap.InternalYearsPassed
+	arrival := ap.UpdatedAt.Add(time.Duration(remainingYears/effectiveTimeRate*86400.0) * time.Second)
+	return &arrival
 }

@@ -272,8 +272,8 @@ func RepairAllApertureNodes(c *gin.Context) {
 	}
 
 	// 4. Deduct + repair
-	var newStones float64
-	if err := tx.QueryRow(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2 AND immortal_stones >= $1 RETURNING immortal_stones`, totalCost, playerID).Scan(&newStones); err != nil {
+	_, err = deductPlayerImmortalStonesTx(c.Request.Context(), tx, playerID, float64(totalCost), true)
+	if err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi khấu trừ Tiên Nguyên Thạch", err))
 		return
 	}

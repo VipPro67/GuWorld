@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -254,4 +255,34 @@ func mutatePlayerInTx(tx *sql.Tx, playerID uuid.UUID, opts PlayerMutationOptions
 	}
 
 	return &player, nil
+}
+
+// deductPlayerImmortalStonesTx atomically deducts immortal_stones and increments
+// both version and state_revision so client snapshots never drift.
+func deductPlayerImmortalStonesTx(ctx context.Context, tx *sql.Tx, playerID uuid.UUID, cost float64, checkBalance bool) (float64, error) {
+	query := `UPDATE players SET immortal_stones = immortal_stones - $1, version = version + 1, state_revision = COALESCE(state_revision, 0) + 1 WHERE id = $2 RETURNING immortal_stones`
+	if checkBalance {
+		query = `UPDATE players SET immortal_stones = immortal_stones - $1, version = version + 1, state_revision = COALESCE(state_revision, 0) + 1 WHERE id = $2 AND immortal_stones >= $1 RETURNING immortal_stones`
+	}
+	var newStones float64
+	if err := tx.QueryRowContext(ctx, query, cost, playerID).Scan(&newStones); err != nil {
+		return 0, err
+	}
+	return newStones, nil
+}
+
+// persistPlayerStonesAndMasteriesTx persists stone balances and path_masteries
+// while bumping version and state_revision on both the database row and in-memory struct.
+func persistPlayerStonesAndMasteriesTx(tx *sql.Tx, player *models.Player) error {
+	if _, err := tx.Exec(`
+		UPDATE players
+		SET primeval_stones = $1, immortal_stones = $2, path_masteries = $3,
+		    version = version + 1, state_revision = COALESCE(state_revision, 0) + 1
+		WHERE id = $4
+	`, player.PrimevalStones, player.ImmortalStones, player.PathMasteries, player.ID); err != nil {
+		return err
+	}
+	player.Version++
+	player.StateRevision++
+	return nil
 }

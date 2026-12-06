@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"math/rand"
 	"net/http"
 	"os"
 	"strings"
@@ -410,173 +409,17 @@ func resolveCellArrivalWithInstance(ctx context.Context, tx *sql.Tx, player *mod
 
 	// Player-initiated PVP: attack target player within attack range (default <= 2 tiles, plus stats bonus)
 	if attackTargetID != "" {
-		targetUUID, errUUID := uuid.Parse(attackTargetID)
-		if errUUID == nil {
-			var targetPlayer models.Player
-			queryStr := `
-				SELECT p.id
-				FROM players p
-				WHERE p.id = $1 AND p.id != $2
-				  AND p.active_combat IS NULL
-				  AND (p.party_id IS NULL OR p.party_id IS DISTINCT FROM (SELECT party_id FROM players WHERE id=$2))
-				  AND (p.last_activity >= NOW() - INTERVAL '5 minutes' OR p.last_mana_update >= NOW() - INTERVAL '5 minutes')
-				  AND p.map_instance_id IS NOT DISTINCT FROM (SELECT map_instance_id FROM players WHERE id=$2)
-				  AND COALESCE((SELECT world_map_id FROM region_world_maps WHERE region_id=p.current_region),'world_map') =
-				      COALESCE((SELECT world_map_id FROM region_world_maps WHERE region_id=(SELECT current_region FROM players WHERE id=$2)),'world_map')
-			`
-			var errTarget error
-			var matchedID uuid.UUID
-			queryStr += ` FOR UPDATE OF p`
-			errTarget = tx.QueryRow(queryStr, targetUUID, player.ID).Scan(&matchedID)
-
-			if errTarget != nil {
-				if errTarget != sql.ErrNoRows {
-					return "", false, errTarget
-				}
-				var exists bool
-				_ = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM players WHERE id = $1)`, targetUUID).Scan(&exists)
-				if exists {
-					return "Cổ Sư này đang bận, trong tổ đội của đạo hữu hoặc hiện quy ẩn; không thể khai chiến!", false, nil
-				}
-			}
-
-			if errTarget == nil {
-				var errLoad error
-				targetPlayer, errLoad = evaluateManaTxEquippedReadonly(tx, targetUUID)
-				if errLoad != nil {
-					return "Không thể tải thông tin đối thủ!", false, nil
-				}
-				if err := checkRegionAction(targetPlayer.CurrentRegion, "pvp"); err != nil {
-					return err.Error(), false, nil
-				}
-				if instanceID.Valid && instanceID.String != "" {
-					if instUUID, errUUID := uuid.Parse(instanceID.String); errUUID == nil {
-						if instRules, errRules := GetSpatialRealmRules(instUUID); errRules == nil && instRules != nil {
-							if instRules.PvPMode == "SAFE" {
-								return "Khu vực bí cảnh này cấm giao tranh giữa các Cổ sư (SAFE mode)!", false, nil
-							}
-						}
-					}
-				}
-				if err := checkRegionAction(targetPlayer.CurrentRegion, "combat"); err != nil {
-					return err.Error(), false, nil
-				}
-				if err := checkRegionEquippedGus(targetPlayer.CurrentRegion, targetPlayer.GuInventory); err != nil {
-					return err.Error(), false, nil
-				}
-				// Target PvP immunity check (after death/respawn)
-				if targetPlayer.Statuses.Has("pvp_immunity") {
-					return fmt.Sprintf("Cổ Sư %s đang trong thời gian Miễn Chiến sau khi hồi sinh, không thể tấn công!", targetPlayer.Username), false, nil
-				}
-
-				// Distance check: Chebyshev distance max(|x1-x2|, |y1-y2|)
-				dx := math.Abs(float64(targetPlayer.X - player.X))
-				dy := math.Abs(float64(targetPlayer.Y - player.Y))
-				dist := int(math.Max(dx, dy))
-
-				// Range requirement: base 2 tiles + bonus stats (attack_range / combat_range)
-				stats := calculatePlayerStatsWithTerritory(player, playerTerritory)
-				bonusRange := int(stats["attack_range"]) + int(stats["combat_range"])
-				maxPvPRange := 2 + bonusRange
-
-				// HUB and SAFE_ZONE protect both sides, regardless of Sát Khí.
-				if IsSafeZone(player.CurrentRegion, player.X, player.Y) || IsSafeZone(targetPlayer.CurrentRegion, targetPlayer.X, targetPlayer.Y) {
-					return "Không thể tấn công trong Vùng An Toàn!", false, nil
-				}
-
-				targetTerritory := CheckPlayerSectTerritory(tx, targetPlayer.ID, targetPlayer.CurrentRegion, targetPlayer.X, targetPlayer.Y)
-				if targetTerritory.InTerritory && !targetTerritory.IsShielded {
-					return fmt.Sprintf("Cổ Sư %s đang ở trong phạm vi lãnh địa Tông Môn %s, được trận pháp Hộ Sơn che chở không thể tấn công!", targetPlayer.Username, targetTerritory.SectName), false, nil
-				}
-				if playerTerritory.SectID != "" && playerTerritory.SectID == targetTerritory.SectID {
-					return "Đồng môn tương tàn là điều đại kỵ trong Tông Môn!", false, nil
-				}
-
-				if dist <= maxPvPRange {
-					// Immunity is lost only when the attack actually starts.
-					if player.Statuses.Has("pvp_immunity") {
-						RemovePvpImmunity(tx, player.ID)
-						player.Statuses.Remove("pvp_immunity")
-						logMsg += " [Chủ động khai chiến, trạng thái Miễn Chiến bị phá vỡ!]"
-					}
-					combatTriggered = true
-					pvpTriggered = true
-					targetStats := calculatePlayerStatsWithTerritory(&targetPlayer, targetTerritory)
-
-					enemyHP := targetPlayer.HP
-					if enemyHP <= 0 {
-						enemyHP = targetPlayer.BaseHP
-					}
-					if enemyHP <= 0 {
-						enemyHP = 100.0
-					}
-					enemyMaxHP := gamefx.EffectiveMaxHP(&targetPlayer)
-					if enemyMaxHP <= 0 {
-						enemyMaxHP = 100.0
-					}
-					combatStartedAt := time.Now().UTC()
-
-					pvpCombat := models.CombatState{
-						CombatOwnerID:       player.ID.String(),
-						CombatStartedAt:     combatStartedAt,
-						EnemyTemplateID:     targetPlayer.ID.String(),
-						EnemyName:           targetPlayer.Username,
-						EnemyAvatarURL:      targetPlayer.AvatarURL,
-						EnemyType:           "PVP",
-						CombatMode:          "real",
-						EnemyHP:             enemyHP,
-						EnemyMaxHP:          enemyMaxHP,
-						EnemyMana:           targetPlayer.CurrentMana,
-						EnemyMaxMana:        targetPlayer.MaxMana,
-						EnemyDamage:         targetStats["attack"],
-						EnemyDefense:        targetStats["defense"],
-						EnemySpeed:          targetStats["speed"],
-						EnemyRank:           targetPlayer.Rank,
-						EnemySubRank:        targetPlayer.SubRank,
-						EnemyGuInventory:    targetPlayer.GuInventory,
-						EnemyDaoMarks:       targetPlayer.DaoMarks,
-						EnemyPathMasteries:  targetPlayer.PathMasteries,
-						EnemyCombatSettings: &targetPlayer.CombatSettings,
-						TargetPlayerID:      targetPlayer.ID.String(),
-					}
-					gamefx.ApplyEnemyEffects(&pvpCombat, &targetPlayer)
-					player.ActiveCombat = &pvpCombat
-					attackerStats := CalculatePlayerStats(player)
-					defenderCombat := models.CombatState{
-						CombatOwnerID: player.ID.String(), CombatStartedAt: combatStartedAt,
-						EnemyTemplateID: player.ID.String(), EnemyName: player.Username,
-						EnemyAvatarURL: player.AvatarURL, EnemyType: "PVP", CombatMode: "real",
-						EnemyHP: player.HP, EnemyMaxHP: gamefx.EffectiveMaxHP(player), EnemyMana: player.CurrentMana,
-						EnemyMaxMana: player.MaxMana, EnemyDamage: attackerStats["attack"], EnemyDefense: attackerStats["defense"],
-						EnemySpeed: attackerStats["speed"], EnemyRank: player.Rank, EnemySubRank: player.SubRank,
-						EnemyGuInventory: player.GuInventory, EnemyDaoMarks: player.DaoMarks,
-						EnemyPathMasteries: player.PathMasteries, EnemyCombatSettings: &player.CombatSettings,
-						TargetPlayerID: targetPlayer.ID.String(),
-					}
-					gamefx.ApplyEnemyEffects(&defenderCombat, player)
-					defenderJSON, marshalErr := json.Marshal(&defenderCombat)
-					if marshalErr != nil {
-						return "", false, marshalErr
-					}
-					updated, updateErr := tx.Exec(`UPDATE players SET active_combat=$1, version=version+1, state_revision=state_revision+1 WHERE id=$2 AND active_combat IS NULL`, string(defenderJSON), targetPlayer.ID)
-					if updateErr != nil {
-						return "", false, updateErr
-					}
-					if rows, _ := updated.RowsAffected(); rows != 1 {
-						player.ActiveCombat = nil
-						return "Cổ Sư này vừa vào một trận chiến khác.", false, nil
-					}
-					if err := markApertureAbsorptionInterrupted(tx, player.ID); err != nil {
-						return "", false, err
-					}
-					if err := markApertureAbsorptionInterrupted(tx, targetPlayer.ID); err != nil {
-						return "", false, err
-					}
-					logMsg = fmt.Sprintf("Khai chiến! Đạo hữu tấn công Cổ Sư %s tại khoảng cách %d ô!", targetPlayer.Username, dist)
-				} else {
-					return fmt.Sprintf("Khoảng cách quá xa (%d ô)! Cần tiếp cận đối phương trong vòng %d ô để khai chiến.", dist, maxPvPRange), false, nil
-				}
-			}
+		pvpMsg, startedPvP, earlyReturn, pvpErr := resolveArrivalPvPAttack(tx, player, attackTargetID, instanceID, playerTerritory)
+		if pvpErr != nil {
+			return "", false, pvpErr
+		}
+		if earlyReturn {
+			return pvpMsg, false, nil
+		}
+		if startedPvP {
+			combatTriggered = true
+			pvpTriggered = true
+			logMsg = pvpMsg
 		}
 	}
 
@@ -820,81 +663,13 @@ func resolveCellArrivalWithInstance(ctx context.Context, tx *sql.Tx, player *mod
 	}
 
 	if !combatTriggered && allowAmbush && !playerTerritory.InTerritory && !ignoreMonsters {
-		for ax := -1; ax <= 1 && !combatTriggered; ax++ {
-			for ay := -1; ay <= 1 && !combatTriggered; ay++ {
-				if ax == 0 && ay == 0 {
-					continue
-				}
-				adjX := player.X + ax
-				adjY := player.Y + ay
-
-				// check if already cleared
-				if isCellClearedInInstance(player.CurrentRegion, mapInstance, adjX, adjY, clearedCellCooldown) {
-					continue
-				}
-
-				adj := ResolveCellInRegion(player.CurrentRegion, adjX, adjY)
-				if isPublicAperture {
-					adj = resolvePublicApertureCell(mapInstance, adjX, adjY)
-					adj, _ = publicApertureNPCCell(tx, mapInstance, adj)
-					if strings.HasPrefix(adj.Content, publicApertureNPCCellPrefix) {
-						continue
-					}
-				}
-
-				rank := 1
-				if adj.Rank > 0 {
-					rank = adj.Rank
-				}
-				ambushChance := 50 + (rank * 2) // Base 50% + 2% per rank (min 50%)
-				// DISGUISE lowers the chance of being ambushed by adjacent monsters.
-				ambushChance -= int(PlayerDisguiseLevel(player))
-				if ambushChance < 5 {
-					ambushChance = 5
-				}
-				if ambushChance > 95 {
-					ambushChance = 95
-				}
-
-				combatDenied := checkRegionAction(player.CurrentRegion, "combat")
-				monsterCombatDenied := checkRegionAction(player.CurrentRegion, "monster_combat")
-				if (adj.Type == "Monster" || adj.Type == "Boss") && combatDenied == nil && monsterCombatDenied == nil && rand.Intn(100) < ambushChance {
-					combatTriggered = true
-
-					mon, ok := models.MonsterRegistry[adj.Content]
-					if !ok {
-						var errLoadMon error
-						mon, errLoadMon = db.LoadMonsterTemplate(tx, adj.Content)
-						if errLoadMon != nil {
-							return "", false, errLoadMon
-						}
-					}
-					if mon.ID != "" {
-						subRank := 1
-						if adj.SubRank > 0 {
-							subRank = adj.SubRank
-						}
-						combatState := models.BuildCombatStateFromMonsterWithRegion(mon, rank, subRank, regionMonsterGuPool(player.CurrentRegion))
-						combatState.WorldMonsterRegionID = player.CurrentRegion
-						player.ActiveCombat = &combatState
-						logMsg = fmt.Sprintf("Phục kích! Quái thú %s lân cận (%d, %d) chủ động lao ra tấn công đạo hữu!", mon.Name, adjX, adjY)
-					}
-					// Mark the original monster cell as cleared
-					if err := setMonsterCellClearedInInstance(player.CurrentRegion, mapInstance, adjX, adjY, player.ID.String(), adj.Content); err != nil {
-						logger.S.Errorf("Failed to mark cell cleared in Redis for player %s at (%d,%d): %v", player.ID, adjX, adjY, err)
-					}
-					instanceID := ""
-					if loadedInstanceID != nil && loadedInstanceID.Valid {
-						instanceID = loadedInstanceID.String
-					}
-					queueWorldChange(pendingWorldChanges, newWorldChangeEvent("world_monster", "killed", player.CurrentRegion, instanceID, adjX, adjY, map[string]any{"monster_name": mon.Name}))
-					if player.ClearedCells == nil {
-						player.ClearedCells = make(models.ClearedCellsMap)
-					}
-					coordKeyAdj := fmt.Sprintf("%d,%d", adjX, adjY)
-					player.ClearedCells[coordKeyAdj] = time.Now().Format(time.RFC3339)
-				}
-			}
+		ambushMsg, ambushed, ambushErr := resolveArrivalAdjacentAmbush(tx, player, mapInstance, isPublicAperture, clearedCellCooldown, loadedInstanceID, pendingWorldChanges)
+		if ambushErr != nil {
+			return "", false, ambushErr
+		}
+		if ambushed {
+			combatTriggered = true
+			logMsg = ambushMsg
 		}
 	}
 
@@ -902,18 +677,7 @@ func resolveCellArrivalWithInstance(ctx context.Context, tx *sql.Tx, player *mod
 		player.ActiveCombat = StartCombat(ctx, tx, player.ActiveCombat, player)
 	}
 
-	// Fire ON_EXPLORE_MOVE on equipped Gus
-	var exploreEventMsg string
-	for _, gu := range player.GuInventory {
-		if gu.Equipped && gu.Status == "ACTIVE" {
-			if spec, ok := models.GetGu(gu.GuID, gu.Rank); ok {
-				if msg, err := HandleGuEvent(player, spec, gu, "ON_EXPLORE_MOVE"); err == nil && msg != "" {
-					exploreEventMsg = msg
-				}
-			}
-		}
-	}
-	if exploreEventMsg != "" {
+	if exploreEventMsg := applyExploreMoveGuEffects(player); exploreEventMsg != "" {
 		logMsg += " " + exploreEventMsg
 	}
 	if transitionNeighborName != "" {

@@ -482,21 +482,18 @@ func settleApertureAbsorption(ctx context.Context, targetID string) error {
 	if err != nil {
 		return err
 	}
-	guestIDs, err := loadApertureGuestIDs(ctx, tx, targetID)
-	if err != nil {
-		return err
-	}
 	if err := mergeAbsorbedAperture(ctx, tx, source, target); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE players p SET current_region = $2, map_instance_id = NULL,
-			x = $3::int, y = $4::int, world_zone_id = $2, world_instance_id = '',
-			world_safe_x = $3::double precision, world_safe_y = $4::double precision,
-			world_location_revision = world_location_revision + 1,
-			version = version + 1, state_revision = state_revision + 1
-		FROM aperture_guest_roster g WHERE g.aperture_id = $1 AND g.player_id = p.id
-	`, targetID, returnRegion, returnX, returnY); err != nil {
+	targetUUID, err := uuid.Parse(targetID)
+	if err != nil {
+		return fmt.Errorf("parsing absorbed aperture id: %w", err)
+	}
+	ejectedIDs, postCommitEject, err := EjectApertureOccupants(
+		ctx, tx, targetUUID, returnRegion, int(returnX), int(returnY),
+		true, "Hành trình dừng do Tiên Khiếu đã bị hấp thụ", "",
+	)
+	if err != nil {
 		return fmt.Errorf("ejecting absorbed aperture guests: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -515,6 +512,7 @@ func settleApertureAbsorption(ctx context.Context, targetID string) error {
 		return fmt.Errorf("committing aperture absorption: %w", err)
 	}
 
+	postCommitEject()
 	if playerUUID, err := uuid.Parse(playerID); err == nil {
 		_ = cache.PublishEventQuick("player:"+playerID, PlayerRealtimeEvent{
 			Type: PlayerEventUpdated, Message: "Hấp thụ Tiên Khiếu thành công; diện tích, Đạo Ngân, tai kiếp và mỏ đã hợp nhất.",
@@ -522,13 +520,12 @@ func settleApertureAbsorption(ctx context.Context, targetID string) error {
 		})
 		syncSpatialPlayer(playerUUID, returnRegion, int(returnX), int(returnY), uuid.Nil)
 	}
-	for _, guestID := range guestIDs {
-		if guestUUID, err := uuid.Parse(guestID); err == nil && guestID != playerID {
-			_ = cache.PublishEventQuick("player:"+guestID, PlayerRealtimeEvent{
+	for _, guestUUID := range ejectedIDs {
+		if guestUUID.String() != playerID {
+			_ = cache.PublishEventQuick("player:"+guestUUID.String(), PlayerRealtimeEvent{
 				Type: PlayerEventUpdated, Message: "Tiên Khiếu đã được hấp thụ; đạo hữu được đưa ra Môn Hộ.",
 				Revision: nextPlayerEventRevision(), ChangedDomains: []PlayerEventDomain{PlayerDomain},
 			})
-			syncSpatialPlayer(guestUUID, returnRegion, int(returnX), int(returnY), uuid.Nil)
 		}
 	}
 	publishAperturePortalMarkerChange("portal_despawn", returnRegion)

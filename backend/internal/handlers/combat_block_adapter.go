@@ -15,6 +15,14 @@ type combatOperationGroup struct {
 	conditions []gameplayeffects.Condition
 }
 
+func toSimDamageModifier(op gameplayeffects.CompiledOperation) simulator.DamageModifier {
+	return simulator.DamageModifier{
+		SubType: op.SubType, BaseMultiplier: op.Value, PerMissingHP: op.PerMissingHP,
+		PerTargetDebuff: op.PerTargetDebuff, PerMinion: op.PerMinion, CounterKey: op.Key, PerCounter: op.PerStack,
+		StatusID: op.StatusID, Phase: op.Phase, LogAction: op.LogAction, Message: op.Message,
+	}
+}
+
 // combatPassiveDamageModifiers projects data-authored combat passives that
 // modify every action, separately from the action operation list.
 func combatPassiveDamageModifiers(spec models.GuDictionaryItem) []simulator.DamageModifier {
@@ -30,11 +38,7 @@ func combatPassiveDamageModifiers(spec models.GuDictionaryItem) []simulator.Dama
 		if len(op.Conditions) > 0 || op.Phase != "" {
 			continue
 		}
-		result = append(result, simulator.DamageModifier{
-			SubType: op.SubType, BaseMultiplier: op.Value, PerMissingHP: op.PerMissingHP,
-			PerTargetDebuff: op.PerTargetDebuff, PerMinion: op.PerMinion, CounterKey: op.Key, PerCounter: op.PerStack,
-			StatusID: op.StatusID, Phase: op.Phase, LogAction: op.LogAction, Message: op.Message,
-		})
+		result = append(result, toSimDamageModifier(op))
 	}
 	return result
 }
@@ -93,11 +97,7 @@ func combatPassiveOperationEffects(spec models.GuDictionaryItem) []simulator.Sim
 			Path: append([]string(nil), spec.Path...), Rank: spec.Rank, IsEffectOperation: true,
 		}
 		if op.Type == gameplayeffects.OpDamageModifier {
-			child.DamageModifiers = append(child.DamageModifiers, simulator.DamageModifier{
-				SubType: op.SubType, BaseMultiplier: op.Value, PerMissingHP: op.PerMissingHP,
-				PerTargetDebuff: op.PerTargetDebuff, PerMinion: op.PerMinion, CounterKey: op.Key, PerCounter: op.PerStack,
-				StatusID: op.StatusID, Phase: op.Phase, LogAction: op.LogAction, Message: op.Message,
-			})
+			child.DamageModifiers = append(child.DamageModifiers, toSimDamageModifier(op))
 		} else if op.Type == gameplayeffects.OpCleanse && op.SubType == "STATUS" {
 			child.CleanseStatusIDs = []string{op.StatusID}
 		} else if op.Type == gameplayeffects.OpHeal && op.SubType == "COUNTER_PERCENT" {
@@ -146,31 +146,13 @@ func combatBeforeEnemyAttackOperationEffects(spec models.GuDictionaryItem) []sim
 	return result
 }
 
-func combatTurnStartCounterAdds(spec models.GuDictionaryItem) []simulator.CounterAdd {
+func collectSelfCounterAdds(spec models.GuDictionaryItem, trigger gameplayeffects.Trigger) []simulator.CounterAdd {
 	compiled := models.CompiledGuEffects(spec)
 	if compiled == nil {
 		return nil
 	}
 	var result []simulator.CounterAdd
-	for _, op := range compiled.Operations(gameplayeffects.TriggerOnTurnStart) {
-		if op.Type != gameplayeffects.OpCounterAdd {
-			continue
-		}
-		if op.Target == nil || op.Target.Selector != gameplayeffects.TargetSelf || effectcatalog.ValidateCounterAdd(op.Key, op.Delta, op.Min, op.Max) != nil {
-			continue // invalid authored operations fail compilation before this projection
-		}
-		result = append(result, simulator.CounterAdd{Key: op.Key, Delta: op.Delta, Min: op.Min, Max: op.Max})
-	}
-	return result
-}
-
-func combatBeforeHitCounterAdds(spec models.GuDictionaryItem) []simulator.CounterAdd {
-	compiled := models.CompiledGuEffects(spec)
-	if compiled == nil {
-		return nil
-	}
-	var result []simulator.CounterAdd
-	for _, op := range compiled.Operations(gameplayeffects.TriggerBeforeHit) {
+	for _, op := range compiled.Operations(trigger) {
 		if op.Type != gameplayeffects.OpCounterAdd || op.Target == nil || op.Target.Selector != gameplayeffects.TargetSelf {
 			continue
 		}
@@ -180,6 +162,14 @@ func combatBeforeHitCounterAdds(spec models.GuDictionaryItem) []simulator.Counte
 		result = append(result, simulator.CounterAdd{Key: op.Key, Delta: op.Delta, Min: op.Min, Max: op.Max})
 	}
 	return result
+}
+
+func combatTurnStartCounterAdds(spec models.GuDictionaryItem) []simulator.CounterAdd {
+	return collectSelfCounterAdds(spec, gameplayeffects.TriggerOnTurnStart)
+}
+
+func combatBeforeHitCounterAdds(spec models.GuDictionaryItem) []simulator.CounterAdd {
+	return collectSelfCounterAdds(spec, gameplayeffects.TriggerBeforeHit)
 }
 
 func combatBeforeHitCounterStatModifiers(spec models.GuDictionaryItem) []simulator.CounterStatModifier {

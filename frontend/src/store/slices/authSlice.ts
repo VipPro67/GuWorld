@@ -10,6 +10,7 @@ import { APERTURE_NOTICE_VERSION, getUiPreferences } from "@/lib/ui-preferences"
 import { resetInventorySliceModuleState } from "@/store/slices/inventorySlice";
 import { resetWorldSliceModuleState } from "@/store/slices/worldSlice";
 import { resetProfileSliceModuleState } from "@/store/slices/profileSlice";
+import { resetApertureSliceModuleState } from "@/store/slices/apertureSlice";
 
 export interface AuthSlice {
   login: (email: string, password: string) => Promise<boolean>;
@@ -262,6 +263,7 @@ export const createAuthSlice: StateCreator<ApiResponseData, ApiResponseData, Api
     resetInventorySliceModuleState();
     resetWorldSliceModuleState();
     resetProfileSliceModuleState();
+    resetApertureSliceModuleState();
     void authFetch(`${BACKEND_URL}/api/auth/logout`, { method: "POST" });
     set({
       player: null,

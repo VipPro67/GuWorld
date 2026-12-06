@@ -295,22 +295,23 @@ func EnterAperturePortal(c *gin.Context) {
 		return
 	}
 
-	// 6. Transition guest into the aperture instance
-	apertureInstanceID := fmt.Sprintf("aperture:%s", portal.ApertureID)
-	_, err = tx.ExecContext(c.Request.Context(), `
-		UPDATE players
-		SET current_region = 'aperture_interior', map_instance_id = $1, x = 10, y = 10,
-		    world_zone_id = 'aperture_interior', world_instance_id = $2,
-		    world_safe_x = 10, world_safe_y = 10,
-		    world_location_revision = world_location_revision + 1, version = version + 1
-		WHERE id = $3
-	`, portal.ApertureID, apertureInstanceID, guest.ID)
+	// 6. Transition guest into the aperture instance via authoritative movement module
+	portalApUUID, err := uuid.Parse(portal.ApertureID)
 	if err != nil {
-		httperr.Respond(c, httperr.Internal("Lỗi chuyển dịch vào Tiên Khiếu: "+err.Error(), err))
+		httperr.Respond(c, httperr.Internal("Mã Tiên Khiếu không hợp lệ", err))
 		return
 	}
-	if _, err := tx.ExecContext(c.Request.Context(), `UPDATE player_travel_journeys SET status='cancelled',revision=revision+1,next_step_at=NULL,last_event='Hành trình dừng do tiến vào Tiên Khiếu',reason_code='instance_transition',updated_at=NOW() WHERE player_id=$1 AND status IN ('running','paused_manual_combat','paused_condition')`, guest.ID); err != nil {
-		httperr.Respond(c, httperr.Internal("Không thể đồng bộ hành trình", err))
+	apertureInstanceID := fmt.Sprintf("aperture:%s", portal.ApertureID)
+	postCommitMove, err := ExecuteInstanceTransition(c.Request.Context(), tx, guest.ID, InstanceTransitionSpec{
+		Region:             "aperture_interior",
+		MapInstanceID:      &portalApUUID,
+		WorldInstanceID:    apertureInstanceID,
+		X:                  10,
+		Y:                  10,
+		CancelJourneyEvent: "Hành trình dừng do tiến vào Tiên Khiếu",
+	})
+	if err != nil {
+		httperr.Respond(c, httperr.Internal("Lỗi chuyển dịch vào Tiên Khiếu: "+err.Error(), err))
 		return
 	}
 	var ownerNotification notify.Notification
@@ -339,8 +340,7 @@ func EnterAperturePortal(c *gin.Context) {
 	if ownerNotification.ID != "" {
 		notify.Publish(ownerNotification)
 	}
-	portalApUUID, _ := uuid.Parse(portal.ApertureID)
-	syncSpatialPlayer(playerID, "aperture_interior", 10, 10, portalApUUID)
+	postCommitMove()
 
 	c.JSON(http.StatusOK, gin.H{
 		"message":           fmt.Sprintf("Đạo hữu đã bước qua Môn Hộ tiến vào %s an toàn.", portal.Name),
@@ -460,20 +460,15 @@ func LeaveAperture(c *gin.Context) {
 		DELETE FROM aperture_guest_roster WHERE aperture_id = $1 AND player_id = $2
 	`, apertureUUID, playerID)
 
-	// Move guest back to outer world
-	_, err = tx.ExecContext(c.Request.Context(), `
-		UPDATE players
-		SET current_region = $1, map_instance_id = NULL, x = ($2)::int, y = ($3)::int, world_zone_id = $1, world_instance_id = '',
-		    world_safe_x = ($2)::double precision, world_safe_y = ($3)::double precision,
-		    world_location_revision = world_location_revision + 1, version = version + 1
-		WHERE id = $4
-	`, returnRegion, int(returnX), int(returnY), playerID)
+	// Move guest back to outer world via authoritative movement module
+	postCommitLeave, err := ExecuteInstanceTransition(c.Request.Context(), tx, playerID, InstanceTransitionSpec{
+		Region:             returnRegion,
+		X:                  int(returnX),
+		Y:                  int(returnY),
+		CancelJourneyEvent: "Hành trình dừng do rời Tiên Khiếu",
+	})
 	if err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi đưa nhân vật trở lại thế giới: "+err.Error(), err))
-		return
-	}
-	if _, err := tx.ExecContext(c.Request.Context(), `UPDATE player_travel_journeys SET status='cancelled',revision=revision+1,next_step_at=NULL,last_event='Hành trình dừng do rời Tiên Khiếu',reason_code='instance_transition',updated_at=NOW() WHERE player_id=$1 AND status IN ('running','paused_manual_combat','paused_condition')`, playerID); err != nil {
-		httperr.Respond(c, httperr.Internal("Không thể đồng bộ hành trình", err))
 		return
 	}
 
@@ -486,7 +481,7 @@ func LeaveAperture(c *gin.Context) {
 		middleware.FinishRealtimeHandoff(playerID)
 		realtimeFinished = true
 	}
-	syncSpatialPlayer(playerID, returnRegion, int(returnX), int(returnY), uuid.Nil)
+	postCommitLeave()
 
 	c.JSON(http.StatusOK, gin.H{
 		"message":        "Đạo hữu đã bước qua Môn Hộ trở lại thế giới thực.",
@@ -669,20 +664,15 @@ func EvictGuest(c *gin.Context) {
 		return
 	}
 
-	// Teleport guest outside
-	_, err = tx.ExecContext(c.Request.Context(), `
-		UPDATE players
-		SET current_region = $1, map_instance_id = NULL, x = ($2)::int, y = ($3)::int, world_zone_id = $1, world_instance_id = '',
-		    world_safe_x = ($2)::double precision, world_safe_y = ($3)::double precision,
-		    world_location_revision = world_location_revision + 1, version = version + 1
-		WHERE id = $4
-	`, returnRegion, int(returnX), int(returnY), guestUUID)
+	// Teleport guest outside via authoritative movement module
+	postCommitEvict, err := ExecuteInstanceTransition(c.Request.Context(), tx, guestUUID, InstanceTransitionSpec{
+		Region:             returnRegion,
+		X:                  int(returnX),
+		Y:                  int(returnY),
+		CancelJourneyEvent: "Hành trình dừng do bị đưa khỏi Tiên Khiếu",
+	})
 	if err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi dịch chuyển khách ra ngoài: "+err.Error(), err))
-		return
-	}
-	if _, err := tx.ExecContext(c.Request.Context(), `UPDATE player_travel_journeys SET status='cancelled',revision=revision+1,next_step_at=NULL,last_event='Hành trình dừng do bị đưa khỏi Tiên Khiếu',reason_code='instance_transition',updated_at=NOW() WHERE player_id=$1 AND status IN ('running','paused_manual_combat','paused_condition')`, guestUUID); err != nil {
-		httperr.Respond(c, httperr.Internal("Không thể đồng bộ hành trình", err))
 		return
 	}
 
@@ -695,7 +685,7 @@ func EvictGuest(c *gin.Context) {
 		middleware.FinishRealtimeHandoff(guestUUID)
 		realtimeFinished = true
 	}
-	syncSpatialPlayer(guestUUID, returnRegion, int(returnX), int(returnY), uuid.Nil)
+	postCommitEvict()
 
 	c.JSON(http.StatusOK, gin.H{"message": "Đã trục xuất khách ra ngoài Môn Hộ thế giới thành công."})
 }

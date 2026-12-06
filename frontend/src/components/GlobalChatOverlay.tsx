@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import { uiRealtimeManager } from "@/lib/realtime/UIRealtimeManager";
 import { useGameStore } from "@/store/useGameStore";
+import { useShallow } from "zustand/react/shallow";
 import { getFloatingChatWidthClass, getFloatingHudSlotClass } from "@/lib/floating-hud";
 import {
   MessageSquare,
@@ -64,7 +65,32 @@ export const GlobalChatOverlay: React.FC<{ placement?: "default" | "mmo" }> = ({
     fetchPrivateThread,
     sendPrivateChat,
     onPrivateChatEvent,
-  } = useGameStore();
+  } = useGameStore(
+    useShallow((s) => ({
+      player: s.player,
+      baoHoangMessages: s.baoHoangMessages,
+      privateConversations: s.privateConversations,
+      activePrivateUsername: s.activePrivateUsername,
+      achievements: s.achievements,
+      sendBaoHoangChat: s.sendBaoHoangChat,
+      actionLoading: s.actionLoading,
+      fetchPlayerProfile: s.fetchPlayerProfile,
+      addToast: s.addToast,
+      activeChannel: s.activeChannel,
+      setActiveChannel: s.setActiveChannel,
+      chatOpen: s.chatOpen,
+      setChatOpen: s.setChatOpen,
+      unreadChannels: s.unreadChannels,
+      subscribeAllBaoHoangMessages: s.subscribeAllBaoHoangMessages,
+      fetchBaoHoangMessages: s.fetchBaoHoangMessages,
+      subscribeRegionChat: s.subscribeRegionChat,
+      getCurrentRegionChatChannel: s.getCurrentRegionChatChannel,
+      fetchPrivateConversations: s.fetchPrivateConversations,
+      fetchPrivateThread: s.fetchPrivateThread,
+      sendPrivateChat: s.sendPrivateChat,
+      onPrivateChatEvent: s.onPrivateChatEvent,
+    }))
+  );
 
   const [chatInput, setChatInput] = useState("");
   const [privateRecipient, setPrivateRecipient] = useState("");

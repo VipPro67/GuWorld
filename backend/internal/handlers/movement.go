@@ -9,6 +9,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
+	"github.com/vippro67/GuWorld/backend/internal/cache"
 	"github.com/vippro67/GuWorld/backend/internal/db"
 	"github.com/vippro67/GuWorld/backend/internal/gamefx"
 	"github.com/vippro67/GuWorld/backend/internal/models"
@@ -276,14 +278,18 @@ func ExecuteSpatialTransition(ctx context.Context, tx *sql.Tx, player *models.Pl
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE players
 		SET current_region = $1, x = $2::integer, y = $3::integer, primeval_stones = $4, immortal_stones = $5, statuses = $6,
+		    hp = $7, current_mana = $8,
 		    world_zone_id = $1, world_instance_id = '', map_instance_id = NULL,
 		    world_safe_x = $2::double precision, world_safe_y = $3::double precision,
-		    world_location_revision = world_location_revision + 1, version = version + 1
-		WHERE id = $7
+		    world_location_revision = world_location_revision + 1, version = version + 1,
+		    state_revision = COALESCE(state_revision, 0) + 1
+		WHERE id = $9
 	`, player.CurrentRegion, player.X, player.Y, player.PrimevalStones, player.ImmortalStones, player.Statuses,
-		player.ID); err != nil {
+		player.HP, player.CurrentMana, player.ID); err != nil {
 		return nil, fmt.Errorf("update player location on transition: %w", err)
 	}
+	player.Version++
+	player.StateRevision++
 
 	syncedMembers := SyncPartyMembersLocation(tx, player)
 
@@ -302,6 +308,144 @@ func ExecuteSpatialTransition(ctx context.Context, tx *sql.Tx, player *models.Pl
 	}, nil
 }
 
+// InstanceTransitionSpec describes a single-player transition into or out of
+// an aperture instance.
+type InstanceTransitionSpec struct {
+	Region             string
+	MapInstanceID      *uuid.UUID
+	WorldInstanceID    string
+	X                  int
+	Y                  int
+	CancelJourneyEvent string
+}
+
+// ExecuteInstanceTransition atomically moves a player into or out of an
+// aperture instance, cancels any active travel journey, increments location and
+// state revisions, and returns a post-commit spatial sync callback.
+func ExecuteInstanceTransition(ctx context.Context, tx *sql.Tx, playerID uuid.UUID, spec InstanceTransitionSpec) (func(), error) {
+	var mapInstanceArg any
+	var syncInstanceID uuid.UUID
+	if spec.MapInstanceID != nil && *spec.MapInstanceID != uuid.Nil {
+		mapInstanceArg = *spec.MapInstanceID
+		syncInstanceID = *spec.MapInstanceID
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE players
+		SET current_region = $1, map_instance_id = $2, x = $3::int, y = $4::int,
+		    world_zone_id = $1, world_instance_id = $5,
+		    world_safe_x = $3::double precision, world_safe_y = $4::double precision,
+		    world_location_revision = world_location_revision + 1, version = version + 1,
+		    state_revision = COALESCE(state_revision, 0) + 1
+		WHERE id = $6
+	`, spec.Region, mapInstanceArg, spec.X, spec.Y, spec.WorldInstanceID, playerID); err != nil {
+		return nil, fmt.Errorf("update player instance location: %w", err)
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE player_travel_journeys
+		SET status = 'cancelled', revision = revision + 1, next_step_at = NULL,
+		    last_event = $2, reason_code = 'instance_transition', updated_at = NOW()
+		WHERE player_id = $1 AND status IN ('running', 'paused_manual_combat', 'paused_condition')
+	`, playerID, spec.CancelJourneyEvent); err != nil {
+		return nil, fmt.Errorf("cancel travel journey on instance transition: %w", err)
+	}
+
+	return func() {
+		syncSpatialPlayer(playerID, spec.Region, spec.X, spec.Y, syncInstanceID)
+		PublishPlayerPositionDelta(playerID, spec.X, spec.Y)
+	}, nil
+}
+
+// EjectApertureOccupants atomically relocates all players occupying or
+// registered in an aperture instance back to the outer world, cancels their
+// active travel journeys, and returns their IDs plus a post-commit callback.
+func EjectApertureOccupants(ctx context.Context, tx *sql.Tx, apertureID uuid.UUID, returnRegion string, returnX, returnY int, includeRoster bool, cancelEvent, notifyMessage string) ([]uuid.UUID, func(), error) {
+	query := `SELECT id FROM players WHERE map_instance_id = $1`
+	if includeRoster {
+		query = `
+			SELECT p.id FROM players p
+			WHERE p.map_instance_id = $1 OR EXISTS (
+				SELECT 1 FROM aperture_guest_roster g WHERE g.aperture_id = $1 AND g.player_id = p.id
+			)
+		`
+	}
+	rows, err := tx.QueryContext(ctx, query, apertureID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("loading aperture occupants: %w", err)
+	}
+	var occupantIDs []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, nil, fmt.Errorf("scanning aperture occupant: %w", err)
+		}
+		occupantIDs = append(occupantIDs, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, nil, fmt.Errorf("iterating aperture occupants: %w", err)
+	}
+	rows.Close()
+
+	updateSQL := `
+		UPDATE players
+		SET current_region = $2, map_instance_id = NULL, x = $3::int, y = $4::int,
+		    world_zone_id = $2, world_instance_id = '',
+		    world_safe_x = $3::double precision, world_safe_y = $4::double precision,
+		    world_location_revision = world_location_revision + 1,
+		    version = version + 1, state_revision = COALESCE(state_revision, 0) + 1
+		WHERE map_instance_id = $1
+	`
+	if includeRoster {
+		updateSQL = `
+			UPDATE players p
+			SET current_region = $2, map_instance_id = NULL, x = $3::int, y = $4::int,
+			    world_zone_id = $2, world_instance_id = '',
+			    world_safe_x = $3::double precision, world_safe_y = $4::double precision,
+			    world_location_revision = world_location_revision + 1,
+			    version = version + 1, state_revision = COALESCE(state_revision, 0) + 1
+			WHERE p.map_instance_id = $1 OR EXISTS (
+				SELECT 1 FROM aperture_guest_roster g WHERE g.aperture_id = $1 AND g.player_id = p.id
+			)
+		`
+	}
+	if _, err := tx.ExecContext(ctx, updateSQL, apertureID, returnRegion, returnX, returnY); err != nil {
+		return nil, nil, fmt.Errorf("ejecting aperture occupants: %w", err)
+	}
+
+	if len(occupantIDs) > 0 && cancelEvent != "" {
+		idStrings := make([]string, len(occupantIDs))
+		for i, id := range occupantIDs {
+			idStrings[i] = id.String()
+		}
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE player_travel_journeys
+			SET status = 'cancelled', revision = revision + 1, next_step_at = NULL,
+			    last_event = $2, reason_code = 'instance_transition', updated_at = NOW()
+			WHERE player_id::text = ANY($1) AND status IN ('running', 'paused_manual_combat', 'paused_condition')
+		`, pq.Array(idStrings), cancelEvent); err != nil {
+			return nil, nil, fmt.Errorf("cancelling occupant travel journeys: %w", err)
+		}
+	}
+
+	capturedIDs := append([]uuid.UUID(nil), occupantIDs...)
+	postCommit := func() {
+		for _, id := range capturedIDs {
+			if notifyMessage != "" {
+				_ = cache.PublishEventQuick("player:"+id.String(), PlayerRealtimeEvent{
+					Type: PlayerEventUpdated, Message: notifyMessage,
+					Revision: nextPlayerEventRevision(), ChangedDomains: []PlayerEventDomain{PlayerDomain},
+				})
+			}
+			syncSpatialPlayer(id, returnRegion, returnX, returnY, uuid.Nil)
+			PublishPlayerPositionDelta(id, returnX, returnY)
+		}
+	}
+	return occupantIDs, postCommit, nil
+}
+
 // RelocatePlayerRespawn handles the authoritative spatial relocation and world state
 // synchronization within a database transaction when a player respawns.
 func RelocatePlayerRespawn(ctx context.Context, tx *sql.Tx, playerID uuid.UUID, region string, x, y int) error {
@@ -314,7 +458,7 @@ func RelocatePlayerRespawn(ctx context.Context, tx *sql.Tx, playerID uuid.UUID, 
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE players SET hp=1,current_region=$1,world_zone_id=$1,world_instance_id='',map_instance_id=NULL,
 			x=$2::integer,y=$3::integer,world_safe_x=$2::double precision,world_safe_y=$3::double precision,
-			world_location_revision=world_location_revision+1,version=version+1
+			world_location_revision=world_location_revision+1,version=version+1,state_revision=COALESCE(state_revision,0)+1
 		WHERE id=$4
 	`, region, x, y, playerID); err != nil {
 		return fmt.Errorf("update player location on respawn: %w", err)

@@ -145,11 +145,8 @@ func CleanseDaoMarks(c *gin.Context) {
 		return
 	}
 
-	var newStones float64
-	if err := tx.QueryRowContext(c.Request.Context(),
-		`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2 RETURNING immortal_stones`,
-		stoneCost, playerID,
-	).Scan(&newStones); err != nil {
+	newStones, err := deductPlayerImmortalStonesTx(c.Request.Context(), tx, playerID, float64(stoneCost), false)
+	if err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi trừ Tiên Nguyên Thạch", err))
 		return
 	}

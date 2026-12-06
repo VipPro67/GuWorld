@@ -192,8 +192,7 @@ func RepairApertureNode(c *gin.Context) {
 	}
 
 	// Deduct stones
-	var newStones float64
-	err = tx.QueryRow(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2 RETURNING immortal_stones`, cost, playerID).Scan(&newStones)
+	newStones, err := deductPlayerImmortalStonesTx(c.Request.Context(), tx, playerID, float64(cost), false)
 	if err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi khấu trừ Tiên Nguyên Thạch", err))
 		return
@@ -308,8 +307,7 @@ func UpgradeApertureNode(c *gin.Context) {
 	}
 
 	// Deduct stones
-	var newStones float64
-	err = tx.QueryRow(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2 RETURNING immortal_stones`, upgradeCost, playerID).Scan(&newStones)
+	newStones, err := deductPlayerImmortalStonesTx(c.Request.Context(), tx, playerID, float64(upgradeCost), false)
 	if err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi khấu trừ Tiên Nguyên Thạch", err))
 		return
@@ -477,7 +475,7 @@ func RecruitVariantHumans(c *gin.Context) {
 		return
 	}
 
-	if _, err := tx.Exec(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2`, totalCost, playerID); err != nil {
+	if _, err := deductPlayerImmortalStonesTx(c.Request.Context(), tx, playerID, totalCost, false); err != nil {
 		httperr.Respond(c, httperr.Internal("Lỗi khấu trừ Tiên Nguyên Thạch", err))
 		return
 	}
@@ -714,7 +712,10 @@ func ResolveVariantEvent(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("An dân cần %.0f Tiên Nguyên Thạch", stoneCost)})
 			return
 		}
-		_, _ = tx.Exec(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2`, stoneCost, playerID)
+		if _, err := deductPlayerImmortalStonesTx(c.Request.Context(), tx, playerID, stoneCost, false); err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi khấu trừ Tiên Nguyên Thạch", err))
+			return
+		}
 		_, _ = tx.Exec(`
 			UPDATE aperture_variant_humans
 			SET labor_intensity = CASE WHEN labor_intensity IN ('HIGH', 'EXPLOIT') THEN 'NORMAL' ELSE labor_intensity END,

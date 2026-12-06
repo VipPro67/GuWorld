@@ -60,6 +60,32 @@ let lastApertureSwarmsPlayerId: string | null = null;
 let lastApertureSwarmsFetchTime = 0;
 const APERTURE_SWARMS_TTL_MS = 15000;
 
+export function resetApertureSliceModuleState() {
+  fetchAperturePromise = null;
+  lastAperturePlayerId = null;
+  lastApertureFetchTime = 0;
+  fetchApertureNodesPromise = null;
+  lastApertureNodesPlayerId = null;
+  lastApertureNodesFetchTime = 0;
+  fetchAperturePointsPromise = null;
+  fetchAperturePointsPromiseKey = null;
+  lastAperturePointsPlayerId = null;
+  lastAperturePointsFetchTime = 0;
+  fetchVariantHumansPromise = null;
+  fetchDaoMarksPromise = null;
+  lastDaoMarksPlayerId = null;
+  lastDaoMarksFetchTime = 0;
+  fetchDaoNganPromise = null;
+  lastDaoNganPlayerId = null;
+  lastDaoNganFetchTime = 0;
+  fetchActiveTribulationPromise = null;
+  lastActiveTribulationPlayerId = null;
+  lastActiveTribulationFetchTime = 0;
+  fetchApertureSwarmsPromise = null;
+  lastApertureSwarmsPlayerId = null;
+  lastApertureSwarmsFetchTime = 0;
+}
+
 export interface ActiveTribulation {
   event: TribulationEvent;
   enemies: TribulationEnemy[];
