@@ -516,24 +516,24 @@ export const MinesAdminTab: React.FC<{
         <div className="flex items-center gap-2">
           <button
             onClick={() => setSubTab("veins")}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold font-mono transition-all cursor-pointer ${
+            className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold font-mono whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               subTab === "veins"
                 ? "bg-cyan-950/80 text-cyan-300 border border-cyan-800/80 shadow-lg shadow-cyan-950/40"
                 : "bg-zinc-900/60 text-zinc-400 border border-zinc-800/80 hover:text-zinc-200 hover:bg-zinc-800/60"
             }`}
           >
-            <Droplets className="h-4 w-4 text-cyan-400" />
+            <Droplets className="h-4 w-4 text-cyan-400 shrink-0" />
             1. Quản Lý Nguyên Tuyền ({veinStats.mortalCount + veinStats.immortalCount})
           </button>
           <button
             onClick={() => setSubTab("points")}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold font-mono transition-all cursor-pointer ${
+            className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold font-mono whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               subTab === "points"
                 ? "bg-lime-950/80 text-lime-300 border border-lime-800/80 shadow-lg shadow-lime-950/40"
                 : "bg-zinc-900/60 text-zinc-400 border border-zinc-800/80 hover:text-zinc-200 hover:bg-zinc-800/60"
             }`}
           >
-            <Mountain className="h-4 w-4 text-lime-400" />
+            <Mountain className="h-4 w-4 text-lime-400 shrink-0" />
             2. Mỏ Tài Nguyên Thế Giới ({points.length})
           </button>
         </div>
@@ -698,8 +698,8 @@ export const MinesAdminTab: React.FC<{
             </div>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-zinc-900/80 text-[11px] font-mono uppercase text-zinc-400 border-b border-zinc-800">
+              <table className="w-full min-w-[820px] text-left text-xs">
+                <thead className="bg-zinc-900/80 text-[11px] font-mono uppercase text-zinc-400 border-b border-zinc-800 whitespace-nowrap">
                   <tr>
                     <th className="px-4 py-3">Tọa Độ & Vùng</th>
                     <th className="px-3 py-3">Loại</th>
@@ -908,8 +908,8 @@ export const MinesAdminTab: React.FC<{
             </div>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-zinc-900/80 text-[11px] font-mono uppercase text-zinc-400 border-b border-zinc-800">
+              <table className="w-full min-w-[820px] text-left text-xs">
+                <thead className="bg-zinc-900/80 text-[11px] font-mono uppercase text-zinc-400 border-b border-zinc-800 whitespace-nowrap">
                   <tr>
                     <th className="px-4 py-3">Tên & Mẫu Mỏ</th>
                     <th className="px-3 py-3">Tọa Độ & Vùng</th>

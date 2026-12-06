@@ -622,40 +622,40 @@ export const RefiningFurnace: React.FC<RefiningFurnaceProps> = ({
     <GamePanel variant="default" className="grid grid-cols-1 lg:grid-cols-12 gap-6 w-full mx-auto relative">
       {/* Mode Navigation Tabs */}
       <div className="lg:col-span-12 flex items-center justify-between border-b border-zinc-800/80 pb-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-1 -mb-1 w-full sm:w-auto">
           <button
             onClick={() => setMainTab("furnace")}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-serif transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] flex items-center gap-2 cursor-pointer ${
+            className={`px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-serif whitespace-nowrap shrink-0 transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] flex items-center gap-1.5 sm:gap-2 cursor-pointer ${
               mainTab === "furnace"
                 ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold shadow-sm shadow-amber-500/20"
                 : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40 border border-transparent"
             }`}
           >
-            <Flame className="w-4 h-4 text-amber-400" />
+            <Flame className="w-4 h-4 text-amber-400 shrink-0" />
             <span>Hợp Luyện & Thôi Diễn</span>
           </button>
 
           <button
             onClick={() => setMainTab("conceive")}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-serif transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] flex items-center gap-2 cursor-pointer ${
+            className={`px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-serif whitespace-nowrap shrink-0 transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] flex items-center gap-1.5 sm:gap-2 cursor-pointer ${
               mainTab === "conceive"
                 ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-bold shadow-sm shadow-indigo-500/20"
                 : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40 border border-transparent"
             }`}
           >
-            <Brain className="w-4 h-4 text-indigo-400" />
+            <Brain className="w-4 h-4 text-indigo-400 shrink-0" />
             <span>Khai Sáng Bí Phương</span>
           </button>
 
           <button
             onClick={() => setMainTab("custom-gu")}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-serif transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] flex items-center gap-2 cursor-pointer ${
+            className={`px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-serif whitespace-nowrap shrink-0 transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] flex items-center gap-1.5 sm:gap-2 cursor-pointer ${
               mainTab === "custom-gu"
                 ? "bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold shadow-sm shadow-rose-500/20"
                 : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40 border border-transparent"
             }`}
           >
-            <Sparkles className="w-4 h-4 text-rose-400" />
+            <Sparkles className="w-4 h-4 text-rose-400 shrink-0" />
             <span>Sáng Tạo Cổ</span>
           </button>
         </div>
@@ -924,9 +924,9 @@ export const RefiningFurnace: React.FC<RefiningFurnaceProps> = ({
             </div>
 
             {/* Player Mental (Niệm Lực) & Quick Use Bar */}
-            <div className="flex items-center justify-between bg-zinc-950/70 border border-violet-900/40 px-3.5 py-2 rounded-xl text-xs">
-              <div className="flex items-center gap-2 font-mono">
-                <Brain className="w-4 h-4 text-violet-400" />
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-zinc-950/70 border border-violet-900/40 px-3.5 py-2.5 rounded-xl text-xs">
+              <div className="flex items-center gap-1.5 font-mono whitespace-nowrap">
+                <Brain className="w-4 h-4 text-violet-400 shrink-0" />
                 <span className="text-zinc-400 font-serif">Niệm Lực:</span>
                 <span className={`font-bold ${(player.current_thought ?? 0) < 15 ? "text-rose-400" : "text-violet-300"}`}>
                   {(player.current_thought ?? 0).toFixed(0)} / {player.max_thought ?? 100}

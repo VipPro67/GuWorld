@@ -102,18 +102,18 @@ export const LeaderboardView: React.FC = () => {
       <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(217,119,6,0.01)_1px,transparent_1px),linear-gradient(to_bottom,rgba(217,119,6,0.01)_1px,transparent_1px)] bg-[size:16px_28px] pointer-events-none" />
 
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-zinc-800 pb-4 relative z-10">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-950/40 border border-amber-500/20 flex items-center justify-center">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800 pb-4 relative z-10">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 shrink-0 rounded-xl bg-amber-950/40 border border-amber-500/20 flex items-center justify-center">
             <Trophy className="w-5 h-5 text-amber-400" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h3 className="text-lg font-bold text-zinc-100 font-serif">Bảng Xếp Hạng</h3>
             <p className="text-xs text-zinc-500">Thiên hạ anh tài, tranh phong đấu thế.</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto shrink-0">
 <GameButton
               onClick={handleToggleVisibility}
               variant={leaderboardShowOnLeaderboard ? "success" : "danger"}
@@ -282,9 +282,10 @@ export const LeaderboardView: React.FC = () => {
                     <div className="flex items-center gap-2 text-[10px] text-zinc-500 font-mono flex-wrap">
                       <span>{getRankName(entry.cultivation_rank, entry.sub_rank)}</span>
                       {entry.x !== undefined && entry.y !== undefined && (
-                        <span className="inline-flex items-center gap-1 text-zinc-400">
-                          • <MapPin className="w-3 h-3 text-amber-500/80 inline shrink-0" />
-                          ({entry.x}, {entry.y}) {entry.region ? `• ${getRegionDisplayName(entry.region, regions)}` : ""}
+                        <span className="inline-flex items-center gap-1 text-zinc-400 flex-wrap">
+                          <MapPin className="w-3 h-3 text-amber-500/80 inline shrink-0" />
+                          <span>({entry.x}, {entry.y})</span>
+                          {entry.region ? <span>· {getRegionDisplayName(entry.region, regions)}</span> : null}
                         </span>
                       )}
                     </div>

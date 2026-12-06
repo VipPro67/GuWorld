@@ -43,18 +43,18 @@ export const ArenaView: React.FC = () => {
       <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(217,119,6,0.01)_1px,transparent_1px),linear-gradient(to_bottom,rgba(217,119,6,0.01)_1px,transparent_1px)] bg-[size:16px_28px] pointer-events-none" />
 
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-zinc-800 pb-4 relative z-10">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-950/40 border border-amber-500/20 flex items-center justify-center">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800 pb-4 relative z-10">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 shrink-0 rounded-xl bg-amber-950/40 border border-amber-500/20 flex items-center justify-center">
             <Trophy className="w-5 h-5 text-amber-400 animate-pulse" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h3 className="text-lg font-bold text-zinc-100 font-serif">Đấu Kỹ Võ Đài</h3>
             <p className="text-xs text-zinc-500">Nơi tranh đoạt hư danh, so tài cao thấp, hoán đổi thứ tự Thiên địa bảng.</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto shrink-0">
           <GameButton
             onClick={() => setActiveTab(activeTab === 'ranking' ? 'shop' : 'ranking')}
             variant={activeTab === 'shop' ? 'warning' : 'ghost'}

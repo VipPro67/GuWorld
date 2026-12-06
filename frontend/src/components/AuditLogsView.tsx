@@ -524,7 +524,7 @@ export const AuditLogsView: React.FC = () => {
                       onClick={() => setExpandedLogId(isExpanded ? null : log.id)}
                       className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer select-none"
                     >
-                      <div className="flex items-start sm:items-center gap-3">
+                      <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                         {/* Status Icon */}
                         {isDeath ? (
                           <Skull className="w-5 h-5 text-rose-400 shrink-0 mt-0.5 sm:mt-0" />
@@ -535,9 +535,9 @@ export const AuditLogsView: React.FC = () => {
                         )}
 
                         {/* Action Badge & Summary */}
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            {getActionBadge(log.action)}
+                        <div className="space-y-1 min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <span className="max-w-full overflow-hidden text-ellipsis">{getActionBadge(log.action)}</span>
                             <span
                               className="text-slate-500 text-[11px] font-mono flex items-center gap-1"
                               title={timeValid ? formatLogTime(log.created_at) : undefined}

@@ -438,24 +438,24 @@ export const PremiumStoreView: React.FC<PremiumStoreViewProps> = ({
             </div>
           )}
 
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-950/50 p-4 text-xs font-mono text-zinc-300 space-y-2">
+          <div className="rounded-2xl border border-zinc-800 bg-zinc-950/50 p-3.5 sm:p-4 text-[11px] sm:text-xs font-mono text-zinc-300 space-y-2">
             <div className="font-bold text-zinc-100 text-sm">Tỷ giá hối đoái</div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="flex items-center gap-1 text-violet-300">
-                <Sparkles className="h-3.5 w-3.5" /> 1 Tiên Nguyên Thạch
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <span className="inline-flex items-center gap-1 text-violet-300 whitespace-nowrap">
+                <Sparkles className="h-3.5 w-3.5 shrink-0" /> 1 Tiên Nguyên Thạch
               </span>
-              <ArrowLeftRight className="h-3.5 w-3.5 text-zinc-500" />
-              <span className="flex items-center gap-1 text-amber-300">
-                <Coins className="h-3.5 w-3.5" /> 100 Nguyên Thạch
+              <ArrowLeftRight className="h-3.5 w-3.5 text-zinc-500 shrink-0" />
+              <span className="inline-flex items-center gap-1 text-amber-300 whitespace-nowrap">
+                <Coins className="h-3.5 w-3.5 shrink-0" /> 100 Nguyên Thạch
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="flex items-center gap-1 text-amber-300">
-                <Coins className="h-3.5 w-3.5" /> 100.000 Nguyên Thạch
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <span className="inline-flex items-center gap-1 text-amber-300 whitespace-nowrap">
+                <Coins className="h-3.5 w-3.5 shrink-0" /> 100.000 Nguyên Thạch
               </span>
-              <ArrowLeftRight className="h-3.5 w-3.5 text-zinc-500" />
-              <span className="flex items-center gap-1 text-violet-300">
-                <Sparkles className="h-3.5 w-3.5" /> 1 Tiên Nguyên Thạch
+              <ArrowLeftRight className="h-3.5 w-3.5 text-zinc-500 shrink-0" />
+              <span className="inline-flex items-center gap-1 text-violet-300 whitespace-nowrap">
+                <Sparkles className="h-3.5 w-3.5 shrink-0" /> 1 Tiên Nguyên Thạch
               </span>
             </div>
           </div>

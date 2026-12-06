@@ -242,7 +242,7 @@ export const UtilitiesView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setViewMode("grid")}
-                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                  className={`min-h-10 min-w-10 sm:min-h-8 sm:min-w-8 p-2 sm:p-1.5 flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
                     viewMode === "grid" ? "bg-amber-500/20 text-amber-400 font-bold" : "text-zinc-500 hover:text-zinc-300"
                   }`}
                   title="Dạng Lưới RPG"
@@ -252,7 +252,7 @@ export const UtilitiesView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setViewMode("list")}
-                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                  className={`min-h-10 min-w-10 sm:min-h-8 sm:min-w-8 p-2 sm:p-1.5 flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
                     viewMode === "list" ? "bg-amber-500/20 text-amber-400 font-bold" : "text-zinc-500 hover:text-zinc-300"
                   }`}
                   title="Dạng Danh Sách"

@@ -168,13 +168,13 @@ export const SpatialRealmsModal: React.FC<SpatialRealmsModalProps> = ({ isOpen, 
 
         {/* Filters */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div className="flex items-center gap-1.5 bg-zinc-900/60 p-1 rounded-xl border border-zinc-800 text-xs">
+          <div className="flex items-center gap-1.5 bg-zinc-900/60 p-1 rounded-xl border border-zinc-800 text-xs overflow-x-auto max-w-full">
             {["ALL", "SHARED", "PARTY", "SOLO"].map((sc) => (
               <button
                 type="button"
                 key={sc}
                 onClick={() => setFilterScope(sc)}
-                className={`min-h-11 px-3 py-1 rounded-lg font-semibold transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] ${
+                className={`min-h-11 px-3 py-1 rounded-lg font-semibold whitespace-nowrap shrink-0 transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] ${
                   filterScope === sc
                     ? "bg-amber-500 text-zinc-950 shadow-md"
                     : "text-zinc-400 hover:text-zinc-200"

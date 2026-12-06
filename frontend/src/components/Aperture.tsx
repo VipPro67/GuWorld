@@ -2485,29 +2485,29 @@ function BlessedLandControls() {
 
         {/* Stones Recharge Section for Immortals */}
         <div className="bg-zinc-950/50 border border-zinc-900 rounded-xl p-3">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider flex items-center gap-1.5 font-mono">
-              <Sparkles className="w-4 h-4 text-violet-400" />
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-2">
+            <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider flex items-center gap-1.5 font-mono whitespace-nowrap">
+              <Sparkles className="w-4 h-4 text-violet-400 shrink-0" />
               Luyện Hóa Tiên Nguyên Thạch
             </span>
             <span className="text-[10px] text-cyan-400 font-mono font-bold">
               Khả dụng: {player.immortal_stones.toLocaleString()} Tiên Nguyên Thạch
             </span>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-col sm:flex-row gap-2">
             <div className="relative flex-grow flex items-center bg-zinc-950 border border-zinc-900 hover:border-zinc-800 focus-within:border-cyan-500/50 rounded-xl px-3 transition-colors">
               <input
                 type="number"
                 aria-label="Số Tiên Nguyên Thạch cần luyện hóa"
-                className="w-full py-2 bg-transparent text-sm text-zinc-100 font-semibold focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                className="w-full min-w-0 py-2 bg-transparent text-sm text-zinc-100 font-semibold focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 value={rechargeStones}
                 onChange={(e) => setRechargeStones(Math.max(0, Number(e.target.value)))}
                 min={0}
                 max={player.immortal_stones}
               />
-              <span className="text-[10px] text-zinc-500 font-mono font-semibold ml-2">Tiên Nguyên Thạch</span>
+              <span className="text-[10px] text-zinc-500 font-mono font-semibold ml-2 whitespace-nowrap shrink-0">Tiên Nguyên Thạch</span>
             </div>
-            <div className="flex gap-1.5">
+            <div className="flex gap-1.5 justify-end">
               <button
                 type="button"
                 onClick={() => setRechargeStones(player.immortal_stones)}

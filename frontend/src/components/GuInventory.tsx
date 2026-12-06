@@ -771,28 +771,28 @@ export const GuInventory: React.FC<GuInventoryProps> = ({
 
       {/* Filter and Search controls */}
       <div className="space-y-3">
-        <div className="grid grid-cols-2 gap-2 bg-zinc-950/80 p-1.5 rounded-2xl border border-zinc-900">
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-2 bg-zinc-950/80 p-1.5 rounded-2xl border border-zinc-900">
           <button
             onClick={() => setSelectedTab("gu")}
-            className={`flex items-center justify-center gap-2 text-xs min-h-11 py-2 rounded-xl font-mono font-semibold transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] ${selectedTab === "gu"
+            className={`flex items-center justify-center gap-1 sm:gap-2 text-[11px] sm:text-xs min-h-11 py-2 px-1.5 sm:px-3 rounded-xl font-mono font-semibold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] ${selectedTab === "gu"
                 ? "bg-gradient-to-r from-amber-500/15 to-orange-500/5 text-amber-300 border border-amber-500/30 shadow-inner"
                 : "text-zinc-500 hover:text-zinc-300"
               }`}
           >
-            <Flower2 className="h-4 w-4" /> Cổ Trùng <span className="rounded-full bg-black/25 px-1.5 py-0.5 text-[9px]">{guList.length}</span>
+            <Flower2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" /> Cổ Trùng <span className="rounded-full bg-black/25 px-1.5 py-0.5 text-[9px]">{guList.length}</span>
           </button>
           <button
             onClick={() => setSelectedTab("material")}
-            className={`flex items-center justify-center gap-2 text-xs min-h-11 py-2 rounded-xl font-mono font-semibold transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] ${selectedTab === "material"
+            className={`flex items-center justify-center gap-1 sm:gap-2 text-[11px] sm:text-xs min-h-11 py-2 px-1.5 sm:px-3 rounded-xl font-mono font-semibold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] ${selectedTab === "material"
                 ? "bg-gradient-to-r from-sky-500/15 to-cyan-500/5 text-sky-300 border border-sky-500/30 shadow-inner"
                 : "text-zinc-500 hover:text-zinc-300"
               }`}
           >
-            <Gem className="h-4 w-4" /> Vật Phẩm <span className="rounded-full bg-black/25 px-1.5 py-0.5 text-[9px]">{totalMaterialCount}</span>
+            <Gem className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" /> Vật Phẩm <span className="rounded-full bg-black/25 px-1.5 py-0.5 text-[9px]">{totalMaterialCount}</span>
           </button>
           <button
             onClick={() => setSelectedTab("killer-moves")}
-            className={`flex-1 text-xs py-1.5 rounded-lg font-mono font-medium transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] ${selectedTab === "killer-moves"
+            className={`flex items-center justify-center text-[11px] sm:text-xs min-h-11 py-2 px-1.5 sm:px-3 rounded-xl font-mono font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] ${selectedTab === "killer-moves"
                 ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
                 : "text-zinc-500 hover:text-zinc-300"
               }`}
@@ -907,27 +907,27 @@ export const GuInventory: React.FC<GuInventoryProps> = ({
               <button
                 type="button"
                 onClick={() => setViewMode("grid")}
-                className={`p-1.5 rounded-lg text-xs font-mono transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] flex items-center gap-1 cursor-pointer ${
+                className={`min-h-10 min-w-10 sm:min-h-8 sm:min-w-8 p-2 sm:p-1.5 rounded-lg text-xs font-mono transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] flex items-center justify-center gap-1 cursor-pointer ${
                   viewMode === "grid"
                     ? "bg-sky-500/20 text-sky-300 border border-sky-500/40 shadow-sm"
                     : "text-zinc-500 hover:text-zinc-300"
                 }`}
                 title="Dạng Ô Lưới RPG"
               >
-                <LayoutGrid className="w-3.5 h-3.5" />
+                <LayoutGrid className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                 <span className="text-[10px] hidden sm:inline">Ô Lưới</span>
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode("list")}
-                className={`p-1.5 rounded-lg text-xs font-mono transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] flex items-center gap-1 cursor-pointer ${
+                className={`min-h-10 min-w-10 sm:min-h-8 sm:min-w-8 p-2 sm:p-1.5 rounded-lg text-xs font-mono transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] flex items-center justify-center gap-1 cursor-pointer ${
                   viewMode === "list"
                     ? "bg-sky-500/20 text-sky-300 border border-sky-500/40 shadow-sm"
                     : "text-zinc-500 hover:text-zinc-300"
                 }`}
                 title="Dạng Danh Sách"
               >
-                <List className="w-3.5 h-3.5" />
+                <List className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                 <span className="text-[10px] hidden sm:inline">Danh Sách</span>
               </button>
             </div>
@@ -969,7 +969,7 @@ export const GuInventory: React.FC<GuInventoryProps> = ({
             </div>
           ) : viewMode === "grid" ? (
             /* RPG Grid Mode for Materials */
-            <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-2 sm:gap-2.5">
+            <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-2 sm:gap-2.5">
               {visibleMaterials.map(({ key, spec, qty }) => {
                 const isConsumable = isConsumableItem(spec);
                 const rarity = spec.rank || spec.rarity || 1;
@@ -2323,7 +2323,7 @@ ${spec.gu_type !== "Consumable" ? `Độ bền: ${Math.round(minDurability)}/100
                             Bấm vào ô để xem thông tin & thao tác
                           </span>
                         </div>
-                        <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-2 sm:gap-2.5">
+                        <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-2 sm:gap-2.5">
                           {activeGroups.map(renderGuSlot)}
                           {renderEmptySlots(activeGroups.length, 16)}
                         </div>

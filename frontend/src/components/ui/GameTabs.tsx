@@ -100,7 +100,7 @@ export const GameTabs = React.forwardRef<HTMLDivElement, GameTabsProps>(
       <div
         ref={ref}
         className={[
-          "w-full",
+          "w-full min-w-0",
           variant === "underline" ? "" : (fullWidth ? "w-full" : "inline-flex"),
           className,
         ].join(" ")}

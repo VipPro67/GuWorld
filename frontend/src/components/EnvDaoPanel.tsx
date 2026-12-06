@@ -75,16 +75,16 @@ export const EnvDaoPanel: React.FC<EnvDaoPanelProps> = ({ regionId, compactBanne
 
   return (
     <div className="rounded-xl border border-amber-500/25 bg-slate-950/80 p-3 text-xs text-slate-200 space-y-2">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-semibold text-amber-300">Đạo Ngân Môi Trường · {envDaoStatus.region_name}</span>
         {envDaoStatus.is_exempt ? (
-          <span className="rounded-full border border-slate-600 px-2 py-0.5 text-[10px] text-slate-400">Khu vực miễn trừ</span>
+          <span className="shrink-0 whitespace-nowrap rounded-full border border-slate-600 px-2 py-0.5 text-[10px] text-slate-400">Khu vực miễn trừ</span>
         ) : dom ? (
-          <span className="rounded-full border border-amber-400/40 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-200">
+          <span className="shrink-0 whitespace-nowrap rounded-full border border-amber-400/40 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-200">
             {dom.owner_name} · {dom.path} ({Math.round(dom.control_pct)}%)
           </span>
         ) : (
-          <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] text-sky-300">Vô chủ</span>
+          <span className="shrink-0 whitespace-nowrap rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] text-sky-300">Vô chủ</span>
         )}
       </div>
 

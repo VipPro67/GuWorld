@@ -177,16 +177,16 @@ export default function DeathArenaView() {
                 Cơ cấu phần thưởng Top 3
               </div>
               <div className="space-y-2 text-xs">
-                <div className="flex items-center justify-between rounded-xl border border-amber-400/25 bg-amber-400/[0.07] px-3.5 py-2.5">
-                  <span className="font-semibold text-amber-200">🥇 Quán Quân</span>
+                <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-amber-400/25 bg-amber-400/[0.07] px-3.5 py-2.5">
+                  <span className="font-semibold text-amber-200 whitespace-nowrap shrink-0">🥇 Quán Quân</span>
                   <span className="text-zinc-200">5.000 NT · 500 TNT · Thọ Cổ 500 năm</span>
                 </div>
-                <div className="flex items-center justify-between rounded-xl border border-slate-300/20 bg-slate-300/[0.05] px-3.5 py-2.5">
-                  <span className="font-semibold text-slate-200">🥈 Á Quân</span>
+                <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-slate-300/20 bg-slate-300/[0.05] px-3.5 py-2.5">
+                  <span className="font-semibold text-slate-200 whitespace-nowrap shrink-0">🥈 Á Quân</span>
                   <span className="text-zinc-200">3.000 NT · 300 TNT · Thọ Cổ 100 năm</span>
                 </div>
-                <div className="flex items-center justify-between rounded-xl border border-orange-400/20 bg-orange-400/[0.05] px-3.5 py-2.5">
-                  <span className="font-semibold text-orange-200">🥉 Quý Quân</span>
+                <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-orange-400/20 bg-orange-400/[0.05] px-3.5 py-2.5">
+                  <span className="font-semibold text-orange-200 whitespace-nowrap shrink-0">🥉 Quý Quân</span>
                   <span className="text-zinc-200">1.500 NT · 150 TNT · Thọ Cổ 50 năm</span>
                 </div>
               </div>

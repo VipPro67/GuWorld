@@ -799,11 +799,11 @@ export default function WikiClientView({
               <p className="text-[10px] text-[var(--text-muted)] font-mono uppercase tracking-wider">Cổ</p>
               <p className="text-sm font-bold font-mono text-indigo-400">{initialGus.length}</p>
             </div>
-            <div className="text-center px-2 py-1 border-l border-zinc-800">
+            <div className="text-center px-2 py-1 border-t sm:border-t-0 sm:border-l border-zinc-800 pt-2 sm:pt-1">
               <p className="text-[10px] text-[var(--text-muted)] font-mono uppercase tracking-wider">Vật phẩm</p>
               <p className="text-sm font-bold font-mono text-sky-400">{initialItems.length}</p>
             </div>
-            <div className="text-center px-2 py-1 border-l border-zinc-800">
+            <div className="text-center px-2 py-1 border-l border-t sm:border-t-0 border-zinc-800 pt-2 sm:pt-1">
               <p className="text-[10px] text-[var(--text-muted)] font-mono uppercase tracking-wider">Cổ phương</p>
               <p className="text-sm font-bold font-mono text-amber-400">{initialRecipes.length}</p>
             </div>

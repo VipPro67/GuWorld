@@ -713,21 +713,21 @@ export const ExplorationMap: React.FC<ExplorationMapProps> = ({ player }) => {
     <div className="w-full flex flex-col gap-4 max-w-5xl mx-auto p-2 sm:p-4">
       {/* Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-zinc-950/80 border border-zinc-800 rounded-2xl p-4 shadow-xl backdrop-blur-md">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+        <div className="flex items-start gap-3 w-full">
+          <div className="w-10 h-10 shrink-0 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
             <Compass className="w-6 h-6 animate-spin-slow" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs uppercase font-mono tracking-widest text-emerald-500 font-semibold">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-xs uppercase font-mono tracking-widest text-emerald-500 font-semibold whitespace-nowrap">
                 {isApertureMap ? `Tiên Khiếu của ${gridData?.aperture_owner_name || "..."}` : "Khu vực hiện tại"}
               </span>
               <span className="text-xs text-zinc-500">·</span>
-              <span className="text-xs font-mono text-zinc-400">({player.x}, {player.y})</span>
+              <span className="text-xs font-mono text-zinc-400 whitespace-nowrap">({player.x}, {player.y})</span>
               {!isApertureMap && (
                 <>
                   <span className="text-xs text-zinc-500">·</span>
-                  <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                  <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap ${
                     currentLayer === "dia_uyen"
                       ? "bg-rose-950/70 border-rose-500/50 text-rose-300"
                       : currentLayer === "bai_thien"
@@ -810,14 +810,14 @@ export const ExplorationMap: React.FC<ExplorationMapProps> = ({ player }) => {
           )}
           <button
             onClick={() => setShowAtlas(true)}
-            className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 hover:bg-amber-500/20 transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] font-serif text-xs font-semibold shadow-lg shadow-amber-950/20 cursor-pointer"
+            className="flex items-center gap-2 min-h-10 sm:min-h-8 px-3.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 hover:bg-amber-500/20 transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] font-serif text-xs font-semibold shadow-lg shadow-amber-950/20 cursor-pointer"
           >
             <MapIcon className="w-3.5 h-3.5" />
             <span>Đại Vực</span>
           </button>
           <button
             onClick={() => setShowBuildTeleport(true)}
-            className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-400 hover:bg-sky-500/20 transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] font-serif text-xs font-semibold shadow-lg shadow-sky-950/20 cursor-pointer"
+            className="flex items-center gap-2 min-h-10 sm:min-h-8 px-3.5 py-1.5 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-400 hover:bg-sky-500/20 transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] font-serif text-xs font-semibold shadow-lg shadow-sky-950/20 cursor-pointer"
             title="Bố trí Truyền Tống Trận (Trận Đạo)"
           >
             <Waypoints className="w-3.5 h-3.5 text-sky-300" />
@@ -826,7 +826,7 @@ export const ExplorationMap: React.FC<ExplorationMapProps> = ({ player }) => {
           {standingOnTeleport && (
             <button
               onClick={() => setShowDirectoryModal(true)}
-              className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25 transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] font-serif text-xs font-semibold shadow-lg shadow-emerald-950/20 cursor-pointer animate-pulse"
+              className="flex items-center gap-2 min-h-10 sm:min-h-8 px-3.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25 transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] font-serif text-xs font-semibold shadow-lg shadow-emerald-950/20 cursor-pointer animate-pulse"
               title="Đang đứng trên Truyền Tống Trận - Nhấp để dịch chuyển"
             >
               <Sparkles className="w-3.5 h-3.5 text-emerald-300" />

@@ -690,12 +690,12 @@ export const LobbyView: React.FC = () => {
             })}
           </div>
           {/* Right Block: Resources (Stacked vertically) */}
-          <div className="relative z-10 grid grid-cols-2 md:flex md:flex-col justify-center items-center md:items-end gap-2 md:gap-3 w-full md:w-auto border-t md:border-t-0 border-zinc-900/60 pt-3 md:pt-0 shrink-0">
+          <div className="relative z-10 grid grid-cols-2 md:flex md:flex-col justify-center items-stretch md:items-end gap-2 md:gap-3 w-full md:w-auto border-t md:border-t-0 border-zinc-900/60 pt-3 md:pt-0 shrink-0">
             {/* Primeval Stones */}
-            <div className="flex flex-col items-center md:items-end rounded-xl border border-amber-900/25 bg-black/15 px-3 py-2">
-              <span className="text-[10px] text-zinc-500 font-mono uppercase tracking-widest">Nguyên Thạch</span>
+            <div className="flex flex-col items-center justify-center md:items-end rounded-xl border border-amber-900/25 bg-black/15 px-2.5 sm:px-3 py-2">
+              <span className="text-[10px] text-zinc-500 font-mono uppercase tracking-wider sm:tracking-widest whitespace-nowrap">Nguyên Thạch</span>
               <div className="flex items-center gap-1.5 mt-0.5">
-                <Coins className="w-4 h-4 text-yellow-500" />
+                <Coins className="w-4 h-4 text-yellow-500 shrink-0" />
                 <span className="text-sm font-bold text-yellow-500/90 font-mono">
                   <Num value={player.primeval_stones || 0} />
                 </span>
@@ -703,10 +703,10 @@ export const LobbyView: React.FC = () => {
             </div>
 
             {/* Immortal Stones */}
-            <div className="flex flex-col items-center md:items-end rounded-xl border border-violet-900/25 bg-black/15 px-3 py-2">
-              <span className="text-[10px] text-zinc-500 font-mono uppercase tracking-widest">Tiên Nguyên Thạch</span>
+            <div className="flex flex-col items-center justify-center md:items-end rounded-xl border border-violet-900/25 bg-black/15 px-2.5 sm:px-3 py-2">
+              <span className="text-[10px] text-zinc-500 font-mono uppercase tracking-wider sm:tracking-widest whitespace-nowrap">Tiên Nguyên Thạch</span>
               <div className="flex items-center gap-1.5 mt-0.5">
-                <Sparkles className="w-4 h-4 text-violet-400" />
+                <Sparkles className="w-4 h-4 text-violet-400 shrink-0" />
                 <span className="text-sm font-bold text-purple-400 font-mono">
                   <Num value={player.immortal_stones || 0} />
                 </span>

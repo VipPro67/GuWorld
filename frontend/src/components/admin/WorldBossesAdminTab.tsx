@@ -185,11 +185,11 @@ export const WorldBossesAdminTab: React.FC<{
         <h2 className="flex items-center gap-2 text-sm font-bold text-zinc-100"><Skull className="h-4 w-4 text-red-400" />Boss thế giới đang sống</h2>
         <p className="mt-1 text-xs text-zinc-500">Dữ liệu runtime trong Redis: vị trí, HP, mục tiêu, hồi sinh. Tự làm mới mỗi {REFRESH_MS / 1000}s.</p>
       </div>
-      <div className="flex items-center gap-2">
-        {canEdit && <button type="button" onClick={() => void spawnBosses("")} disabled={loading} title="Tạo mới hoặc hồi sinh toàn bộ boss từ ô boss (map_cells) của mọi khu vực" className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-40">Hồi sinh tất cả</button>}
-        {canEdit && <button type="button" onClick={() => void spawnBosses(regionFilter)} disabled={loading} title="Tạo mới hoặc hồi sinh boss từ ô boss (map_cells) của khu vực đang lọc; để trống bộ lọc sẽ chạy tất cả khu vực" className="rounded-lg border border-emerald-900/60 px-3 py-2 text-xs text-emerald-300 hover:bg-emerald-950/40 disabled:opacity-40">Spawn từ ô boss</button>}
-        {canDelete && <button type="button" onClick={() => void purgeRegion()} disabled={!regionFilter || loading} title="Xoá mọi boss đang sống của khu vực đang lọc (snapshot sau sẽ tạo lại)" className="rounded-lg border border-red-900/60 px-3 py-2 text-xs text-red-300 hover:bg-red-950/40 disabled:opacity-40"><Trash2 className="mr-1.5 inline h-3.5 w-3.5" />Xoá boss khu vực</button>}
-        <button type="button" onClick={() => void load()} disabled={loading} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 hover:bg-zinc-800 disabled:opacity-50"><RefreshCw className={`mr-1.5 inline h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />Làm mới</button>
+      <div className="flex flex-wrap items-center gap-2">
+        {canEdit && <button type="button" onClick={() => void spawnBosses("")} disabled={loading} title="Tạo mới hoặc hồi sinh toàn bộ boss từ ô boss (map_cells) của mọi khu vực" className="whitespace-nowrap rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-40">Hồi sinh tất cả</button>}
+        {canEdit && <button type="button" onClick={() => void spawnBosses(regionFilter)} disabled={loading} title="Tạo mới hoặc hồi sinh boss từ ô boss (map_cells) của khu vực đang lọc; để trống bộ lọc sẽ chạy tất cả khu vực" className="whitespace-nowrap rounded-lg border border-emerald-900/60 px-3 py-2 text-xs text-emerald-300 hover:bg-emerald-950/40 disabled:opacity-40">Spawn từ ô boss</button>}
+        {canDelete && <button type="button" onClick={() => void purgeRegion()} disabled={!regionFilter || loading} title="Xoá mọi boss đang sống của khu vực đang lọc (snapshot sau sẽ tạo lại)" className="whitespace-nowrap rounded-lg border border-red-900/60 px-3 py-2 text-xs text-red-300 hover:bg-red-950/40 disabled:opacity-40"><Trash2 className="mr-1.5 inline h-3.5 w-3.5" />Xoá boss khu vực</button>}
+        <button type="button" onClick={() => void load()} disabled={loading} className="whitespace-nowrap rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 hover:bg-zinc-800 disabled:opacity-50"><RefreshCw className={`mr-1.5 inline h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />Làm mới</button>
       </div>
     </div>
 

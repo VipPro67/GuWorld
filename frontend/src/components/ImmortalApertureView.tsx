@@ -913,7 +913,7 @@ return (
                 }
                 setView("dashboard");
               }}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium rounded-xl border border-slate-700 transition"
+              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium rounded-xl border border-slate-700 transition whitespace-nowrap shrink-0"
             >
               {isApertureOwner ? "Về Động Phủ" : "Rời Tiên Khiếu"}
             </button>

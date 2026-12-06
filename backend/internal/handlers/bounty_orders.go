@@ -426,15 +426,15 @@ func CreateBountyOrder(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Đã đăng đơn ủy thác ẩn danh lên Bảo Hoàng Thiên!",
 		"order": gin.H{
-			"id":               orderID.String(),
-			"alias":            bountyAliasForID(orderID),
-			"bounty_type":      bountyType,
-			"target_username":  resolvedTargetName,
-			"currency":         currency,
-			"reward_amount":    rewardQ,
-			"upfront_fee":      feeQ,
-			"total_locked":     totalLocked,
-			"expires_at":       expiresAt,
+			"id":              orderID.String(),
+			"alias":           bountyAliasForID(orderID),
+			"bounty_type":     bountyType,
+			"target_username": resolvedTargetName,
+			"currency":        currency,
+			"reward_amount":   rewardQ,
+			"upfront_fee":     feeQ,
+			"total_locked":    totalLocked,
+			"expires_at":      expiresAt,
 		},
 	})
 }
