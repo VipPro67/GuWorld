@@ -196,9 +196,9 @@ export const GlobalChatOverlay: React.FC<{ placement?: "default" | "mmo" }> = ({
   const widthClasses = getFloatingChatWidthClass(chatWidth);
 
   const heightClasses = {
-    sm: "h-[min(38dvh,320px)] sm:h-[440px] md:h-[520px]",
-    md: "h-[min(48dvh,380px)] sm:h-[560px] md:h-[640px]",
-    lg: "h-[min(58dvh,440px)] sm:h-[680px] md:h-[760px] lg:h-[860px]",
+    sm: "h-[min(32dvh,240px)] sm:h-[420px] md:h-[500px]",
+    md: "h-[min(38dvh,290px)] sm:h-[520px] md:h-[600px]",
+    lg: "h-[min(50dvh,380px)] sm:h-[640px] md:h-[720px] lg:h-[820px]",
   }[chatHeight];
 
   const chatSlotClass = getFloatingHudSlotClass("chat", placement);
@@ -233,10 +233,10 @@ export const GlobalChatOverlay: React.FC<{ placement?: "default" | "mmo" }> = ({
 
       {/* Chat Overlay Panel */}
       {chatOpen && (
-        <div className={`${placement === "mmo" ? "mmo-panel-theme" : ""} ${chatSlotClass} ${widthClasses} ${heightClasses} max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-3rem)] overflow-hidden flex flex-col bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-3xl p-2.5 sm:p-4 gap-3 sm:gap-4 shadow-2xl animate-in fade-in slide-in-from-bottom-5 duration-200`}>
+        <div className={`${placement === "mmo" ? "mmo-panel-theme" : ""} ${chatSlotClass} ${widthClasses} ${heightClasses} max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-3rem)] overflow-hidden flex flex-col bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-2xl sm:rounded-3xl p-2 sm:p-3.5 gap-2 sm:gap-3 shadow-2xl animate-in fade-in slide-in-from-bottom-5 duration-200`}>
           {/* Channel Tabs */}
-          <div className="flex min-w-0 items-center justify-between gap-1">
-            <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto whitespace-nowrap border-b border-[var(--border-default)] pb-2 scrollbar-hide">
+          <div className="flex min-w-0 items-center justify-between gap-1 border-b border-[var(--border-default)] pb-1.5">
+            <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto whitespace-nowrap scrollbar-hide">
               {[
                 { id: "world", label: "Thế Giới" },
                 { id: "general", label: "Bảo Hoàng" },
@@ -278,7 +278,7 @@ export const GlobalChatOverlay: React.FC<{ placement?: "default" | "mmo" }> = ({
                       subscribeAllBaoHoangMessages();
                       fetchBaoHoangMessages(ch.id);
                     }}
-                    className={`shrink-0 whitespace-nowrap px-2.5 py-1.5 rounded-xl font-serif text-[10px] sm:text-[11px] font-semibold transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] border cursor-pointer flex items-center gap-1 ${
+                    className={`shrink-0 whitespace-nowrap px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg sm:rounded-xl font-serif text-[10px] sm:text-[11px] font-semibold transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] border cursor-pointer flex items-center gap-1 ${
                       activeChannel === ch.id
                         ? "bg-[var(--bg-elevated)] text-[var(--text-primary)] border-[var(--border-default)]"
                         : "bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--border-default)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
@@ -293,12 +293,12 @@ export const GlobalChatOverlay: React.FC<{ placement?: "default" | "mmo" }> = ({
                 );
               })}
             </div>
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
               <button
                 type="button"
                 onClick={toggleWidth}
                 title="Thay đổi chiều rộng"
-                className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] cursor-pointer flex items-center justify-center"
+                className="hidden sm:flex p-1 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] cursor-pointer items-center justify-center"
               >
                 <ArrowLeftRight className="w-3.5 h-3.5" />
               </button>
@@ -306,7 +306,7 @@ export const GlobalChatOverlay: React.FC<{ placement?: "default" | "mmo" }> = ({
                 type="button"
                 onClick={toggleHeight}
                 title="Thay đổi chiều cao"
-                className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] cursor-pointer flex items-center justify-center"
+                className="p-1.5 sm:p-1 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] cursor-pointer flex items-center justify-center"
               >
                 <ArrowUpDown className="w-3.5 h-3.5" />
               </button>
@@ -314,7 +314,7 @@ export const GlobalChatOverlay: React.FC<{ placement?: "default" | "mmo" }> = ({
                 type="button"
                 onClick={() => setChatOpen(false)}
                 aria-label="Đóng chat"
-                className="p-1 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] cursor-pointer"
+                className="p-1.5 sm:p-1 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] cursor-pointer"
               >
                 <X className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
@@ -322,8 +322,8 @@ export const GlobalChatOverlay: React.FC<{ placement?: "default" | "mmo" }> = ({
           </div>
 
           {activeChannel === "private" && (
-            <div className="flex flex-col gap-1.5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-2">
-              <div className="flex gap-2">
+            <div className="flex flex-col gap-1 rounded-xl border border-[var(--border-default)] bg-[var(--bg-elevated)] p-1.5 sm:p-2">
+              <div className="flex gap-1.5">
                 <input
                   value={privateRecipient}
                   onChange={(event) => setPrivateRecipient(event.target.value)}
@@ -335,34 +335,36 @@ export const GlobalChatOverlay: React.FC<{ placement?: "default" | "mmo" }> = ({
                   }}
                   list="private-chat-players"
                   placeholder="Tên người chơi để nhắn riêng"
-                  className="min-w-0 flex-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-1.5 text-xs text-[var(--text-primary)] outline-none"
+                  className="min-w-0 flex-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] sm:text-xs text-[var(--text-primary)] outline-none"
                 />
                 <datalist id="private-chat-players">
                   {privateConversations.map((conversation: ApiResponseData) => <option key={conversation.username} value={conversation.username} />)}
                 </datalist>
-                <button type="button" onClick={() => privateRecipient.trim() && void fetchPrivateThread(privateRecipient.trim())} className="rounded-lg bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--text-primary)]">Mở</button>
+                <button type="button" onClick={() => privateRecipient.trim() && void fetchPrivateThread(privateRecipient.trim())} className="rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] px-2.5 py-1 text-[11px] sm:text-xs text-[var(--text-primary)] shrink-0">Mở</button>
               </div>
-              <div className="flex gap-1 overflow-x-auto">
-                {privateConversations.map((conversation: ApiResponseData) => (
-                  <button key={conversation.username} type="button" onClick={() => {
-                    setPrivateRecipient(conversation.username);
-                    void fetchPrivateThread(conversation.username);
-                  }} className={`shrink-0 rounded-lg px-2 py-1 text-[10px] ${privateRecipient === conversation.username ? "bg-amber-700 text-white" : "bg-[var(--bg-surface)] text-[var(--text-secondary)]"}`}>
-                    {conversation.username}{Number(conversation.unread_count) > 0 ? ` · ${conversation.unread_count}` : ""}
-                  </button>
-                ))}
-              </div>
-              <div className="text-[9px] text-[var(--text-muted)]">Phí người gửi: 1 Nguyên Thạch mỗi tin; tin đầu tiên giữa hai người thêm 1 Nguyên Thạch phí kết nối.</div>
+              {privateConversations.length > 0 && (
+                <div className="flex gap-1 overflow-x-auto">
+                  {privateConversations.map((conversation: ApiResponseData) => (
+                    <button key={conversation.username} type="button" onClick={() => {
+                      setPrivateRecipient(conversation.username);
+                      void fetchPrivateThread(conversation.username);
+                    }} className={`shrink-0 rounded-lg px-2 py-0.5 text-[10px] ${privateRecipient === conversation.username ? "bg-amber-700 text-white" : "bg-[var(--bg-surface)] text-[var(--text-secondary)]"}`}>
+                      {conversation.username}{Number(conversation.unread_count) > 0 ? ` · ${conversation.unread_count}` : ""}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="text-[9px] text-[var(--text-muted)] leading-tight">Phí: 1 NT/tin; tin đầu tiên thêm 1 NT phí kết nối.</div>
             </div>
           )}
 
           {/* Message View Area */}
           <div
             ref={chatContainerRef}
-            className="bg-[var(--bg-elevated)] border border-[var(--border-default)] rounded-2xl p-2 flex-grow overflow-y-auto flex flex-col gap-1 font-mono text-[10px] sm:text-[11px] md:text-xs"
+            className="bg-[var(--bg-elevated)] border border-[var(--border-default)] rounded-xl sm:rounded-2xl p-1.5 sm:p-2 flex-grow overflow-y-auto flex flex-col gap-1 font-mono text-[10.5px] sm:text-[11px] md:text-xs"
           >
             {baoHoangMessages.length === 0 ? (
-              <div className="text-zinc-400 dark:text-zinc-650 text-center py-16">
+              <div className="text-zinc-400 dark:text-zinc-650 text-center py-8 sm:py-14">
                 Kênh chat trống. Hãy gửi tin nhắn đầu tiên!
               </div>
             ) : (
@@ -381,8 +383,8 @@ export const GlobalChatOverlay: React.FC<{ placement?: "default" | "mmo" }> = ({
                 const contentColorClass = isSystem ? "text-[#f1dfbd]" : "text-zinc-800 dark:text-zinc-200";
 
                 return (
-                  <div key={msg.id || index} className={`${cardClass} leading-relaxed break-words flex items-start gap-1.5`}>
-                    <div className="w-5 h-5 rounded-full shrink-0 overflow-hidden bg-zinc-300 dark:bg-zinc-800 flex items-center justify-center text-[7px] font-bold text-zinc-500 mt-0.5">
+                  <div key={msg.id || index} className={`${cardClass} leading-snug sm:leading-relaxed break-words flex items-start gap-1.5`}>
+                    <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-full shrink-0 overflow-hidden bg-zinc-300 dark:bg-zinc-800 flex items-center justify-center text-[6px] sm:text-[7px] font-bold text-zinc-500 mt-0.5">
                       {msg.sender_avatar ? (
                         <img src={msg.sender_avatar} alt="" className="w-full h-full object-cover" />
                       ) : (
@@ -465,13 +467,13 @@ export const GlobalChatOverlay: React.FC<{ placement?: "default" | "mmo" }> = ({
                   : "Nội bộ Bang Hội..."
               }
               maxLength={500}
-              className="min-w-0 flex-grow bg-[var(--bg-surface)] border border-[var(--border-default)] focus:border-[var(--border-hover)] rounded-xl px-3 py-2 text-xs md:text-sm text-[var(--text-primary)] placeholder-zinc-400 dark:placeholder-zinc-600 focus:outline-none transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] font-mono"
+              className="min-w-0 flex-grow bg-[var(--bg-surface)] border border-[var(--border-default)] focus:border-[var(--border-hover)] rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs md:text-sm text-[var(--text-primary)] placeholder-zinc-400 dark:placeholder-zinc-600 focus:outline-none transition-[color,background-color,border-color,box-shadow,opacity,transform,filter] font-mono"
             />
             <button
               type="submit"
               aria-label="Gửi tin nhắn"
               disabled={actionLoading || !chatInput.trim()}
-              className="min-h-11 min-w-11 bg-[var(--bg-elevated)] border border-[var(--border-default)] hover:bg-[var(--bg-surface)] hover:border-[var(--border-hover)] disabled:bg-[var(--bg-elevated)] disabled:text-zinc-400 text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-3.5 py-2 md:px-5 md:py-2.5 rounded-xl transition-colors flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+              className="h-9 w-9 sm:min-h-10 sm:min-w-10 bg-[var(--bg-elevated)] border border-[var(--border-default)] hover:bg-[var(--bg-surface)] hover:border-[var(--border-hover)] disabled:bg-[var(--bg-elevated)] disabled:text-zinc-400 text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-2.5 sm:px-4 rounded-xl transition-colors flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
             >
               {actionLoading ? (
                 <Loader2 className="w-3.5 h-3.5 md:w-4 md:h-4 animate-spin text-zinc-400 dark:text-zinc-500" />
