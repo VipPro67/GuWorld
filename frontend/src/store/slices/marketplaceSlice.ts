@@ -52,10 +52,32 @@ export interface AsyncTradeOffer {
   created_at: string;
 }
 
+export interface BountyOrder {
+  id: string;
+  alias: string;
+  is_mine: boolean;
+  bounty_type: "HUNT_PLAYER" | "SCOUT_TARGET";
+  target_player_id?: string;
+  target_username: string;
+  target_rank: number;
+  target_sat_khi: number;
+  currency: "primeval" | "immortal";
+  reward_amount: number;
+  upfront_fee?: number;
+  note: string;
+  status: string;
+  fulfilled_at?: string;
+  duration_hours: number;
+  expires_at: string;
+  created_at: string;
+}
+
 export interface MarketplaceSlice {
   marketplaceListings: ApiResponseData[];
   buybackOrders: BuybackOrder[];
   tradeOffers: AsyncTradeOffer[];
+  bountyOrders: BountyOrder[];
+  myBountyOrders: BountyOrder[];
   fetchMarketplaceListings: () => Promise<void>;
   createMarketplaceListing: (payload: { itemType: "Gu" | "Material" | "Recipe"; guInstanceId?: string; guInstanceIds?: string[]; itemId?: string; quantity: number; price: number; durationHours: number; currency: "primeval" | "immortal"; listingType: "MARKET" | "AUCTION" | "TRADE"; targetBuyerUsername?: string }) => Promise<boolean>;
   placeMarketplaceBid: (listingId: string, amount: number) => Promise<boolean>;
@@ -73,12 +95,19 @@ export interface MarketplaceSlice {
   createTradeOffer: (payload: { offered: TradeOfferData; requested: TradeOfferData; durationHours: number; targetUsername?: string }) => Promise<boolean>;
   acceptTradeOffer: (offerId: string) => Promise<boolean>;
   cancelTradeOffer: (offerId: string) => Promise<boolean>;
+
+  // Bounty Orders
+  fetchBountyOrders: (bountyType?: string) => Promise<void>;
+  createBountyOrder: (payload: { bountyType: "HUNT_PLAYER" | "SCOUT_TARGET"; targetUsername: string; currency: "primeval" | "immortal"; rewardAmount: number; durationHours: number; note?: string }) => Promise<boolean>;
+  cancelBountyOrder: (orderId: string) => Promise<boolean>;
 }
 
 export const createMarketplaceSlice: StateCreator<ApiResponseData, ApiResponseData, ApiResponseData, MarketplaceSlice> = (set, get) => ({
   marketplaceListings: [],
   buybackOrders: [],
   tradeOffers: [],
+  bountyOrders: [],
+  myBountyOrders: [],
 
   fetchMarketplaceListings: async () => {
     const { token } = get();
@@ -383,6 +412,78 @@ export const createMarketplaceSlice: StateCreator<ApiResponseData, ApiResponseDa
       get().applyInventoryFromResponse(data);
       await get().fetchGuInventory();
       await get().fetchTradeOffers();
+      return true;
+    } catch (caught: unknown) {
+      const err = caught instanceof Error ? caught : new Error(String(caught));
+      set({ error: err.message });
+      get().addToast(err.message, "error");
+      return false;
+    } finally { get().endAction("player:inventory"); }
+  },
+
+  fetchBountyOrders: async (bountyType) => {
+    const { token } = get();
+    if (!token) return;
+    try {
+      const qs = bountyType ? `?bounty_type=${encodeURIComponent(bountyType)}` : "";
+      const response = await authFetch(`${BACKEND_URL}/api/shop/bao-hoang/bounties${qs}`, {});
+      if (!response.ok) return;
+      const data = await response.json();
+      set({
+        bountyOrders: Array.isArray(data?.orders) ? data.orders : [],
+        myBountyOrders: Array.isArray(data?.my_orders) ? data.my_orders : [],
+      });
+    } catch (err) {
+      console.error("fetch bounty orders failed", err);
+    }
+  },
+
+  createBountyOrder: async (payload) => {
+    const { token } = get();
+    if (!token || !get().beginAction("player:inventory")) return false;
+    set({ error: null });
+    try {
+      const response = await authFetch(`${BACKEND_URL}/api/shop/bao-hoang/bounties`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bounty_type: payload.bountyType,
+          target_username: payload.targetUsername,
+          currency: payload.currency,
+          reward_amount: payload.rewardAmount,
+          duration_hours: payload.durationHours,
+          note: payload.note || "",
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Đăng đơn ủy thác thất bại");
+      get().addLog(data.message || "Đã đăng đơn ủy thác lên Bảo Hoàng Thiên");
+      get().addToast(data.message || "Đăng đơn ủy thác thành công", "success");
+      await Promise.all([get().fetchBountyOrders(), get().refreshPlayer?.() ?? Promise.resolve()]);
+      return true;
+    } catch (caught: unknown) {
+      const err = caught instanceof Error ? caught : new Error(String(caught));
+      set({ error: err.message });
+      get().addToast(err.message, "error");
+      return false;
+    } finally { get().endAction("player:inventory"); }
+  },
+
+  cancelBountyOrder: async (orderId) => {
+    const { token } = get();
+    if (!token || !get().beginAction("player:inventory")) return false;
+    set({ error: null });
+    try {
+      const response = await authFetch(`${BACKEND_URL}/api/shop/bao-hoang/bounties/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ order_id: orderId }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Hủy đơn ủy thác thất bại");
+      get().addLog(data.message || "Hủy đơn ủy thác thành công");
+      get().addToast(data.message || "Hủy đơn ủy thác thành công", "success");
+      await Promise.all([get().fetchBountyOrders(), get().refreshPlayer?.() ?? Promise.resolve()]);
       return true;
     } catch (caught: unknown) {
       const err = caught instanceof Error ? caught : new Error(String(caught));

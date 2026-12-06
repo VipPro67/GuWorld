@@ -157,6 +157,44 @@ func schemaTrade() error {
 		return err
 	}
 
+	if err := execSchema("bounty_orders", `
+	CREATE TABLE IF NOT EXISTS bounty_orders (
+		id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+		creator_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+		bounty_type VARCHAR(30) NOT NULL,
+		target_player_id UUID REFERENCES players(id) ON DELETE SET NULL,
+		target_username VARCHAR(100) NOT NULL DEFAULT '',
+		currency VARCHAR(20) NOT NULL DEFAULT 'primeval',
+		reward_amount NUMERIC(30,3) NOT NULL,
+		upfront_fee NUMERIC(30,3) NOT NULL DEFAULT 0,
+		total_locked NUMERIC(30,3) NOT NULL DEFAULT 0,
+		note TEXT NOT NULL DEFAULT '',
+		status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+		fulfilled_by UUID REFERENCES players(id) ON DELETE SET NULL,
+		fulfilled_at TIMESTAMP WITH TIME ZONE,
+		duration_hours INTEGER NOT NULL DEFAULT 72,
+		expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+		created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+	);`); err != nil {
+		return err
+	}
+	if err := execSchema("bounty_orders_status_expires_idx", `
+	CREATE INDEX IF NOT EXISTS idx_bounty_orders_status_expires ON bounty_orders (status, expires_at);`); err != nil {
+		return err
+	}
+	if err := execSchema("bounty_orders_target_idx", `
+	CREATE INDEX IF NOT EXISTS idx_bounty_orders_target ON bounty_orders (target_player_id, bounty_type, status);`); err != nil {
+		return err
+	}
+	if err := execSchema("bounty_orders_creator_idx", `
+	CREATE INDEX IF NOT EXISTS idx_bounty_orders_creator ON bounty_orders (creator_id, status);`); err != nil {
+		return err
+	}
+	if err := execSchema("bounty_orders_cooldown_idx", `
+	CREATE INDEX IF NOT EXISTS idx_bounty_orders_cooldown ON bounty_orders (fulfilled_by, target_player_id, bounty_type, fulfilled_at);`); err != nil {
+		return err
+	}
+
 	execSchema("deprecate_market_listings", `UPDATE auction SET status = 'cancelled' WHERE listing_type = 'MARKET' AND status = 'active';`)
 
 	return nil

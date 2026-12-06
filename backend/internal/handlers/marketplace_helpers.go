@@ -143,6 +143,9 @@ func StartAuctionSettlementWorker(ctx context.Context) {
 		if err := settleExpiredTradeOffers(); err != nil {
 			logger.S.Errorf("Failed to settle expired trade offers: %v", err)
 		}
+		if err := settleExpiredBountyOrders(); err != nil {
+			logger.S.Errorf("Failed to settle expired bounty orders: %v", err)
+		}
 	})
 }
 

@@ -557,6 +557,11 @@ func settlePvpDefender(tx *sql.Tx, attacker *models.Player, state *simulator.Com
 	}
 	if defender.HP <= 0 || defender.IsDead {
 		_ = applyDeathDropRecord(tx, &defenderID, &attacker.ID, true, DeathPos{Region: region, X: x, Y: y, KillerName: attacker.Username})
+		if attacker.ActiveCombat.TargetSectID == "" {
+			if bErr := settlePlayerBountiesOnPvpKillTx(tx, attacker.ID, defenderID, logs); bErr != nil {
+				logger.S.Warnf("Failed to settle hunt bounties on PvP kill: %v", bErr)
+			}
+		}
 		respawn := ResolveDeathRespawn(region, x, y)
 		GrantPvpImmunity(tx, defenderID, 10*time.Minute)
 		if _, err := tx.Exec(`UPDATE players SET hp=1.0, current_region=$1, x=$2, y=$3, active_combat=NULL, version=version+1, state_revision=state_revision+1 WHERE id=$4`, respawn.Region, respawn.X, respawn.Y, defenderID); err != nil {

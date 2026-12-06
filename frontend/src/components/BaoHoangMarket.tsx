@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { GamePanel, GameTabs, GameButton, GameCard, GameInput, GameBadge, SearchableSelect } from "@/components/ui";
 import { TradeAssetPickerModal, type AssetTab } from "./TradeAssetPickerModal";
+import { BountyBoardTab } from "./BountyBoardTab";
 import { buildBuyOrderExecution, reconcileGuSelection, toggleGuSelection } from "./marketplaceGuSelection";
 import { getItemIconUrl } from "@/lib/item-icons";
 import { formatNumber } from "@/lib/utils";
@@ -91,7 +92,7 @@ export function BaoHoangMarket({
   guDictionary,
   itemDictionary,
 }: Props) {
-  const [tab, setTab] = useState<"orderBook" | "asyncTrade" | "auction" | "create">("orderBook");
+  const [tab, setTab] = useState<"orderBook" | "asyncTrade" | "auction" | "bounty" | "create">("orderBook");
   const [orderBookFilter, setOrderBookFilter] = useState<"all" | "BUY" | "SELL">("all");
 
   const buybackOrders = useGameStore((s) => s.buybackOrders);
@@ -102,6 +103,7 @@ export function BaoHoangMarket({
   const cancelBuybackOrder = useGameStore((s) => s.cancelBuybackOrder);
 
   const fetchTradeOffers = useGameStore((s) => s.fetchTradeOffers);
+  const fetchBountyOrders = useGameStore((s) => s.fetchBountyOrders);
   const createTradeOffer = useGameStore((s) => s.createTradeOffer);
   const acceptTradeOffer = useGameStore((s) => s.acceptTradeOffer);
   const cancelTradeOffer = useGameStore((s) => s.cancelTradeOffer);
@@ -613,11 +615,12 @@ export function BaoHoangMarket({
 
       <GameTabs
         activeId={tab}
-        onChange={(id) => setTab(id as "orderBook" | "asyncTrade" | "auction" | "create")}
+        onChange={(id) => setTab(id as "orderBook" | "asyncTrade" | "auction" | "bounty" | "create")}
         items={[
           { id: "orderBook", label: "Chợ Lệnh (Order Book)", icon: <ShoppingCart className="w-4 h-4" /> },
           { id: "asyncTrade", label: "Trao Đổi Auto", icon: <ArrowRightLeft className="w-4 h-4" /> },
           { id: "auction", label: "Đấu Giá Bảo Vật", icon: <Gavel className="w-4 h-4" /> },
+          { id: "bounty", label: "Ủy Thác (Treo Thưởng)", icon: <AlertCircle className="w-4 h-4" /> },
           { id: "create", label: "Đăng Đơn Mới", icon: <PlusCircle className="w-4 h-4" /> },
         ]}
       />
@@ -2245,6 +2248,8 @@ export function BaoHoangMarket({
           </GameCard>
         </div>
       )}
+
+        {tab === "bounty" && <BountyBoardTab actionLoading={actionLoading} />}
 
       {/* MODAL: VISUAL ASSET PICKER FOR TRADE OFFERS */}
       <TradeAssetPickerModal

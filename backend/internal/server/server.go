@@ -1251,6 +1251,9 @@ func SetupRouter(shub *uihub.ShardedHub, _ ...any) *gin.Engine {
 			shop.POST("/bao-hoang/buyback", handlers.CreateBuybackOrder)
 			shop.POST("/bao-hoang/buyback/sell", handlers.SellToBuybackOrder)
 			shop.POST("/bao-hoang/buyback/cancel", handlers.CancelBuybackOrder)
+			shop.GET("/bao-hoang/bounties", handlers.GetBountyOrders)
+			shop.POST("/bao-hoang/bounties", handlers.CreateBountyOrder)
+			shop.POST("/bao-hoang/bounties/cancel", handlers.CancelBountyOrder)
 
 			// Async Trade Offers
 			shop.GET("/bao-hoang/trade-offers", handlers.GetTradeOffers)

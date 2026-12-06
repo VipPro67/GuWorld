@@ -540,6 +540,9 @@ func ExecuteDivination(c *gin.Context) {
 			IsDisguised:   target.IsDisguised,
 		}
 		resp.Message = "Suy diễn đại thành công! Đã nắm bắt chính xác tọa độ và khí tức mục tiêu."
+		if bErr := settleScoutBountiesOnDivination(viewerID, target.ID, resp.Report); bErr != nil {
+			logger.S.Warnf("Failed to settle scout bounties: %v", bErr)
+		}
 
 	case "partial":
 		gus := []string{}
