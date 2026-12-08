@@ -17,11 +17,62 @@ export interface LobbyModalItem {
   id: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  gradient?: string;
+  glow?: string;
+  borderColor?: string;
+  iconColor?: string;
+  artwork?: string;
   locked?: boolean;
   lockLabel?: string;
   lockDesc?: string;
   desc?: string;
 }
+
+interface GroupModalTheme {
+  modalClassName: string;
+  headerClassName: string;
+  badgeClassName: string;
+  dotClassName: string;
+}
+
+const DEFAULT_GROUP_THEME: GroupModalTheme = {
+  modalClassName: "border-amber-500/30",
+  headerClassName:
+    "bg-gradient-to-r from-amber-950/60 via-zinc-950/90 to-orange-950/35 border-b border-amber-500/25",
+  badgeClassName: "border-amber-400/35 bg-amber-950/60 text-amber-200",
+  dotClassName: "bg-amber-400",
+};
+
+const GROUP_MODAL_THEMES: Record<string, GroupModalTheme> = {
+  "combat-hub": {
+    modalClassName: "border-rose-500/35",
+    headerClassName:
+      "bg-gradient-to-r from-rose-950/70 via-zinc-950/90 to-orange-950/45 border-b border-rose-500/30",
+    badgeClassName: "border-rose-400/40 bg-rose-950/65 text-rose-200",
+    dotClassName: "bg-rose-400",
+  },
+  "commerce-hub": {
+    modalClassName: "border-amber-500/35",
+    headerClassName:
+      "bg-gradient-to-r from-amber-950/70 via-zinc-950/90 to-emerald-950/40 border-b border-amber-500/30",
+    badgeClassName: "border-amber-400/40 bg-amber-950/65 text-amber-200",
+    dotClassName: "bg-amber-400",
+  },
+  "adventure-hub": {
+    modalClassName: "border-purple-500/35",
+    headerClassName:
+      "bg-gradient-to-r from-purple-950/70 via-zinc-950/90 to-indigo-950/45 border-b border-purple-500/30",
+    badgeClassName: "border-purple-400/40 bg-purple-950/65 text-purple-200",
+    dotClassName: "bg-purple-400",
+  },
+  "system-hub": {
+    modalClassName: "border-sky-500/35",
+    headerClassName:
+      "bg-gradient-to-r from-sky-950/70 via-zinc-950/90 to-indigo-950/40 border-b border-sky-500/30",
+    badgeClassName: "border-sky-400/40 bg-sky-950/65 text-sky-200",
+    dotClassName: "bg-sky-400",
+  },
+};
 
 export interface LobbyNavigationModalsProps {
   combatSettingsOpen: boolean;
@@ -96,70 +147,149 @@ export const LobbyNavigationModals: React.FC<LobbyNavigationModalsProps> = ({
         <LobbySettingsPanel />
       </GameModal>
 
-      <GameModal
-        open={Boolean(activeGroup)}
-        onClose={onCloseGroup}
-        title={activeGroup?.label}
-        size="xl"
-        presentation="sheet"
-        layer="elevated"
-        headerExtra={
-          activeGroup?.desc ? <p className="mt-0.5 text-xs text-text-muted">{activeGroup.desc}</p> : undefined
-        }
-      >
-        {activeGroup && (
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            {activeGroup.children.map((childId) => {
-              const child = entryById.get(childId);
-              if (!child) return null;
-              const ChildIcon = child.icon;
-              const isPinned = lobbyGridItems.includes(child.id);
-              return (
-                <div
-                  key={child.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-900/70 p-2.5"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onItemClick(child)}
-                    className={`flex min-h-11 min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer ${
-                      child.locked ? "opacity-55 hover:opacity-80" : "hover:text-amber-200"
-                    }`}
+      {(() => {
+        const activeGroupTheme = activeGroup
+          ? GROUP_MODAL_THEMES[activeGroup.id] || DEFAULT_GROUP_THEME
+          : DEFAULT_GROUP_THEME;
+        const activeGroupEntry = activeGroup ? entryById.get(activeGroup.id) : undefined;
+        const activeGroupChildren = activeGroup
+          ? activeGroup.children
+              .map((childId) => entryById.get(childId))
+              .filter((child): child is LobbyModalItem => Boolean(child))
+          : [];
+        const unlockedCount = activeGroupChildren.filter((child) => !child.locked).length;
+
+        return (
+          <GameModal
+            open={Boolean(activeGroup)}
+            onClose={onCloseGroup}
+            title={activeGroup?.label}
+            size="xl"
+            presentation="sheet"
+            layer="elevated"
+            artwork={activeGroupEntry?.artwork}
+            className={activeGroup ? activeGroupTheme.modalClassName : undefined}
+            headerClassName={activeGroup ? activeGroupTheme.headerClassName : undefined}
+            headerExtra={
+              activeGroup ? (
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  {activeGroup.desc && (
+                    <p className="text-xs text-zinc-300/85">{activeGroup.desc}</p>
+                  )}
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${activeGroupTheme.badgeClassName}`}
                   >
-                    <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-zinc-700/70 bg-zinc-950">
-                      {child.locked ? (
-                        <Lock className="h-4 w-4 text-zinc-500" />
-                      ) : (
-                        <ChildIcon className="h-4 w-4 text-amber-300" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <span className="block truncate font-serif text-sm font-semibold text-zinc-100">
-                        {child.label}
-                      </span>
-                      {child.locked && child.lockLabel && (
-                        <span className="block truncate text-[11px] text-zinc-500">{child.lockLabel}</span>
-                      )}
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onTogglePinFeature(child.id)}
-                    className={`inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                      isPinned
-                        ? "border-amber-400/60 bg-amber-950/50 text-amber-200"
-                        : "border-zinc-700 bg-zinc-950 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"
-                    }`}
-                  >
-                    <Pin className="h-3.5 w-3.5" />
-                    <span>{isPinned ? "Đã ghim" : "Ghim"}</span>
-                  </button>
+                    <span className={`h-1.5 w-1.5 rounded-full ${activeGroupTheme.dotClassName}`} />
+                    {unlockedCount}/{activeGroupChildren.length} đã mở
+                  </span>
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </GameModal>
+              ) : undefined
+            }
+          >
+            {activeGroup && (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {activeGroupChildren.map((child) => {
+                  const ChildIcon = child.icon;
+                  const isPinned = lobbyGridItems.includes(child.id);
+                  const gradientClass = child.gradient || "from-amber-500 to-orange-600";
+                  const borderClass = child.locked
+                    ? "border-zinc-800/90"
+                    : child.borderColor || "border-zinc-700/80";
+                  const glowClass = child.locked ? "" : child.glow || "";
+
+                  return (
+                    <div
+                      key={child.id}
+                      className={`group relative flex items-center justify-between gap-2.5 overflow-hidden rounded-xl border p-2.5 transition-all duration-200 ${
+                        child.locked
+                          ? "bg-zinc-950/75"
+                          : "bg-zinc-900/80 hover:bg-zinc-900/95"
+                      } ${borderClass} ${glowClass}`}
+                    >
+                      {!child.locked && (
+                        <>
+                          <span
+                            aria-hidden="true"
+                            className={`pointer-events-none absolute inset-0 bg-gradient-to-r ${gradientClass} opacity-[0.09] transition-opacity duration-200 group-hover:opacity-[0.18]`}
+                          />
+                          {child.artwork && (
+                            <img
+                              src={child.artwork}
+                              alt=""
+                              aria-hidden="true"
+                              loading="lazy"
+                              className="pointer-events-none absolute inset-y-0 right-0 h-full w-24 object-cover object-center opacity-15 transition duration-300 group-hover:scale-105 group-hover:opacity-25"
+                            />
+                          )}
+                          <span
+                            aria-hidden="true"
+                            className={`pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-gradient-to-r ${gradientClass} opacity-45`}
+                          />
+                        </>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => onItemClick(child)}
+                        className={`relative z-[1] flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left cursor-pointer ${
+                          child.locked ? "opacity-60 hover:opacity-85" : ""
+                        }`}
+                      >
+                        <div
+                          className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border shadow-sm transition-transform duration-200 ${
+                            child.locked
+                              ? "border-zinc-800 bg-zinc-900/90"
+                              : `border-white/15 bg-gradient-to-br ${gradientClass} group-hover:scale-105`
+                          }`}
+                        >
+                          {child.locked ? (
+                            <Lock className="h-4 w-4 text-zinc-500" />
+                          ) : (
+                            <ChildIcon className="h-4 w-4 text-white drop-shadow-sm" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <span
+                            className={`block truncate font-serif text-sm font-semibold transition-colors ${
+                              child.locked
+                                ? "text-zinc-400"
+                                : "text-zinc-100 group-hover:text-white"
+                            }`}
+                          >
+                            {child.label}
+                          </span>
+                          {child.locked && child.lockLabel ? (
+                            <span className="block truncate text-[11px] text-zinc-500">
+                              {child.lockLabel}
+                            </span>
+                          ) : child.desc ? (
+                            <span className="block truncate text-[11px] text-zinc-400">
+                              {child.desc}
+                            </span>
+                          ) : null}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onTogglePinFeature(child.id)}
+                        className={`relative z-[1] inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                          isPinned
+                            ? "border-amber-400/60 bg-amber-950/70 text-amber-200 hover:bg-amber-900/70"
+                            : "border-zinc-700/80 bg-zinc-950/85 text-zinc-300 hover:border-zinc-500 hover:text-white"
+                        }`}
+                      >
+                        <Pin className="h-3.5 w-3.5" />
+                        <span>{isPinned ? "Đã ghim" : "Ghim"}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </GameModal>
+        );
+      })()}
 
       <GameModal
         open={allFeaturesOpen}
