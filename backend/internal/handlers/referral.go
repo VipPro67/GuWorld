@@ -202,8 +202,7 @@ func ClaimReferralReward(c *gin.Context) {
 
 	// Save updates
 	if stonesAdded > 0 {
-		_, err = tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, stonesAdded, playerID)
-		if err != nil {
+		if _, err := CreditStones(c.Request.Context(), tx, playerID, StonesPrimeval, float64(stonesAdded)); err != nil {
 			httperr.Respond(c, httperr.Internal("Failed to update resources", err))
 			return
 		}

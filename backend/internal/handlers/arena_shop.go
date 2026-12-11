@@ -253,7 +253,7 @@ func BuyArenaShopItem(c *gin.Context) {
 	// Give item
 	var giveErr error
 	if req.ItemID == "primeval_stone" {
-		_, giveErr = tx.Exec("UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2", totalQty, authID)
+		_, giveErr = CreditStones(c.Request.Context(), tx, authID, StonesPrimeval, float64(totalQty))
 	} else {
 		giveErr = InventorySvc.AddItem(tx, authID.String(), req.ItemID, "materials", totalQty)
 	}

@@ -241,8 +241,8 @@ func FulfillApertureLandSpirit(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Cần %d Tiên Nguyên Thạch để hoàn thành chấp niệm", req.ImmortalStones)})
 			return
 		}
-		if _, err := tx.Exec(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2`, req.ImmortalStones, playerID); err != nil {
-			httperr.Respond(c, httperr.Internal("Lỗi khấu trừ Tiên Nguyên Thạch", err))
+		if _, err := DebitStones(c.Request.Context(), tx, playerID, StonesImmortal, float64(req.ImmortalStones), false); err != nil {
+			httperr.Respond(c, httperr.Internal("Không thể trừ Tiên Nguyên Thạch", err))
 			return
 		}
 	default: // PATH_MASTERY

@@ -219,11 +219,11 @@ func settleExpiredBuybackOrders() error {
 		}
 		if eb.orderType == "BUY" {
 			refundAmount := pricing.Quantize(float64(unfilledQty) * eb.unitPrice)
+			refundCurrency := StonesPrimeval
 			if eb.currency == "immortal" {
-				_, _ = tx.Exec(`UPDATE players SET immortal_stones = immortal_stones + $1 WHERE id = $2`, refundAmount, eb.buyerID)
-			} else {
-				_, _ = tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, refundAmount, eb.buyerID)
+				refundCurrency = StonesImmortal
 			}
+			_, _ = CreditStones(context.Background(), tx, eb.buyerID, refundCurrency, refundAmount)
 		} else {
 			// SELL Order: restore items/gus/recipes
 			if eb.itemType == "Material" {

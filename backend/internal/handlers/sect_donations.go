@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -71,13 +72,12 @@ func DonateStones(c *gin.Context) {
 	}
 
 	qiGained := 0.0
-	res, err := tx.Exec(`UPDATE players SET primeval_stones = primeval_stones - $1 WHERE id = $2 AND primeval_stones >= $1`, req.Amount, player.ID)
-	if err != nil {
+	if _, err := DebitStones(c.Request.Context(), tx, player.ID, StonesPrimeval, float64(req.Amount), true); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Không đủ Nguyên Thạch"})
+			return
+		}
 		httperr.Respond(c, httperr.Internal("Failed to deduct stones", err))
-		return
-	}
-	if rows, _ := res.RowsAffected(); rows == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Không đủ Nguyên Thạch"})
 		return
 	}
 
@@ -763,13 +763,12 @@ func DonateBulk(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Đạo hữu không đủ Nguyên Thạch!"})
 			return
 		}
-		res, err := tx.Exec(`UPDATE players SET primeval_stones = primeval_stones - $1 WHERE id = $2 AND primeval_stones >= $1`, req.Stones, player.ID)
-		if err != nil {
+		if _, err := DebitStones(c.Request.Context(), tx, player.ID, StonesPrimeval, float64(req.Stones), true); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Không đủ Nguyên Thạch"})
+				return
+			}
 			httperr.Respond(c, httperr.Internal("Failed to deduct stones", err))
-			return
-		}
-		if rows, _ := res.RowsAffected(); rows == 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Không đủ Nguyên Thạch"})
 			return
 		}
 		player.PrimevalStones -= float64(req.Stones)

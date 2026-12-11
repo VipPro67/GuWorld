@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -101,13 +102,12 @@ func SendPrivateMail(c *gin.Context) {
 	if firstMessage {
 		fee++ // first message between a pair also establishes a paid connection
 	}
-	res, err := tx.ExecContext(c.Request.Context(), `UPDATE players SET primeval_stones=primeval_stones-$1 WHERE id=$2 AND primeval_stones >= $1`, fee, player.ID)
-	if err != nil {
+	if _, err := DebitStones(c.Request.Context(), tx, player.ID, StonesPrimeval, float64(fee), true); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không đủ Nguyên Thạch! Tin nhắn này cần %d đá.", fee)})
+			return
+		}
 		httperr.Respond(c, httperr.Internal("Không thể trừ Nguyên Thạch", err))
-		return
-	}
-	if rows, _ := res.RowsAffected(); rows == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không đủ Nguyên Thạch! Tin nhắn này cần %d đá.", fee)})
 		return
 	}
 
@@ -420,12 +420,11 @@ func ExecuteSendBaoHoangChat(ctx context.Context, authID uuid.UUID, req BaoHoang
 	}
 
 	if fee > 0 {
-		res, err := tx.Exec("UPDATE players SET primeval_stones = primeval_stones - $1 WHERE id = $2 AND primeval_stones >= $1", fee, player.ID)
-		if err != nil {
+		if _, err := DebitStones(context.Background(), tx, player.ID, StonesPrimeval, float64(fee), true); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return http.StatusBadRequest, gin.H{"error": "Không đủ Nguyên Thạch để chat kênh này"}
+			}
 			return http.StatusInternalServerError, gin.H{"error": "Failed to deduct stones"}
-		}
-		if rows, _ := res.RowsAffected(); rows == 0 {
-			return http.StatusBadRequest, gin.H{"error": "Không đủ Nguyên Thạch để chat kênh này"}
 		}
 		player.PrimevalStones -= float64(fee)
 	}

@@ -26,7 +26,7 @@ Ràng buộc đã chốt:
 | 2 | Đưa walk + Hạ Khiếu vào Chuỗi Di Chuyển | Strong | Một phần (guard chết đã xoá) |
 | 3 | Tách CombatSettlement | Strong | Một phần (một cửa + arena adapter, chưa tách pha) |
 | 4 | Combat log thành sự kiện có kiểu | Worth exploring | Xong |
-| 7 | Gom CRUD Admin thành module bảng | Worth exploring | Chờ |
+| 7 | Gom CRUD Admin thành module bảng | Worth exploring | Một phần (adapter tab tài nguyên frontend) |
 | 8 | Route theo domain | Speculative | Chờ |
 
 Lý do thứ tự: 6 là quét cơ học không rủi ro thiết kế. 1 rồi 5 vì cùng seam trạng thái player (`MutatePlayer` đã bao gồm bước nạp mana, nên 5 là phần còn lại của cùng một cửa). 2 độc lập. 3 là chỗ rủi ro nhất nhưng biên rõ, và hưởng lợi từ 1. 4 chạm cả backend lẫn frontend. 7 và 8 là dọn cấu trúc, không chặn ai.
@@ -183,6 +183,8 @@ Lưu ý ngữ nghĩa: sau khi xoá, một response 401 vẫn đi tiếp vào nh�
 
 **Hoàn thành khi**: thêm bảng mới không cần 4 handler mới.
 
+**Kết quả phía frontend (2026-12-10)**: `components/admin/playerResources.ts` mô tả 10 tab tài nguyên con của trang chi tiết người chơi (endpoint, có phân trang hay không, dạng payload, trường companion). `AdminView` dùng một loader chung `loadPlayerResource` + bảng `playerResourceLoaders` cho chuỗi refresh sau mutation, thay cho 10 bản sao URL/parse và chuỗi if/else 10 nhánh. Thêm tab mới = một entry trong `PLAYER_RESOURCES` + khối render. Phía backend (`admincatalog` → adapter CRUD) vẫn chờ.
+
 ---
 
 ## Bước 8 — Route theo domain
@@ -211,3 +213,9 @@ Lưu ý ngữ nghĩa: sau khi xoá, một response 401 vẫn đi tiếp vào nh�
 | 2026-11-25 | 3 | `settleCombat` là lõi duy nhất sau 3 cửa vào; tách `settleArenaRankSwap` sang `combat_arena_ranking.go`; thêm test adapter xếp hạng + guard | `go build ./...`, `go test ./internal/handlers/ -run 'ArenaRank\|SettleCombat'` |
 | 2026-11-25 | 4 | Frontend: `lib/combatLog.ts` + test; `CombatReplayView`/`CombatReportView`/`InteractiveCombatPanel` render theo kind, không còn `log.action ===`; cập nhật `CONTEXT.md` | `tsc --noEmit`, `eslint`, `npm test` (106/106) |
 | 2026-11-25 | 5 | Rà soát: mana adapters/capacity/ownership đã tập trung sẵn; gom 30 câu đọc `sect_members` vào `sect_membership.go` + test; cập nhật `CONTEXT.md` | `go build ./...`, `go vet ./internal/handlers/`, `go test ./...` |
+| 2026-12-10 | 1 | Thêm `handlers/wallet.go` (`DebitStones`/`CreditStones`) sở hữu cột tiền, khóa, kiểm tra số dư và bump `version`/`state_revision`; chuyển toàn bộ câu cộng/trừ tiền tay (bounty, buyback, trade, chat, sect, aperture, tournament, …) sang wallet; `deductPlayerImmortalStonesTx` thành wrapper | `go build ./...`, `go test ./...`; test fake-driver `wallet_test.go` |
+| 2026-12-10 | 1 | Thêm `handlers/aperture_node_quote.go` gom công thức sửa/nâng cấp node; `aperture_settings.go`, `aperture_nodes.go`, `aperture_collect.go` dùng chung quote | `go test ./internal/handlers/ -run 'QuoteNode\|ComputeBulkRepair'` |
+| 2026-12-10 | 2 | Thêm `handlers/instance_transition_guard.go` gom guard combat + realtime handoff; Anchor, Unanchor, Enter/Leave/Evict portal dùng chung prelude | `go build ./...`, `go test ./internal/handlers/` |
+| 2026-12-10 | — | `apertureSlice` chuyển 50 hành động có khoá/ghi state sang port `aperturePort.ts` (deps inject, `run` contract, chính sách lỗi `managed`/`toast-only`/`preserve`); 11 test node | `tsc --noEmit`, `eslint`, `npm test` |
+| 2026-12-10 | — | Tách `ImmortalApertureView.tsx` (4.160 dòng) thành shell + 4 tab module trong `components/aperture/` và `apertureShared.ts`; bỏ code chết `dailyRegen`/`sliderRate`/`handleSetTimeRate` | `tsc --noEmit`, `eslint`, `npm test`, `npm run build` |
+| 2026-12-10 | 7 | Frontend: thêm `components/admin/playerResources.ts` mô tả 10 tab tài nguyên người chơi; `AdminView` dùng một loader + bảng loader thay 10 bản sao URL/parse và chuỗi refresh 10 nhánh; 12 test node | `tsc --noEmit`, `eslint`, `npm test` (145), `npm run build` |

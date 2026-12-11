@@ -151,8 +151,7 @@ func PaySectSalary(c *gin.Context) {
 	}
 
 	for _, m := range members {
-		_, err = tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, m.Salary, m.PlayerID)
-		if err != nil {
+		if _, err := CreditStones(c.Request.Context(), tx, m.PlayerID, StonesPrimeval, float64(m.Salary)); err != nil {
 			httperr.Respond(c, httperr.Internal("Failed to update player stones", err))
 			return
 		}

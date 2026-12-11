@@ -3,7 +3,6 @@ package handlers
 import (
 	"database/sql"
 	"fmt"
-	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -172,11 +171,12 @@ func RepairApertureNode(c *gin.Context) {
 		return
 	}
 
-	cost := int(math.Ceil(float64(n.MaxHP-n.HP) / 50.0))
-	if cost <= 0 {
+	repairQuote := quoteNodeRepair(n.HP, n.MaxHP, n.IsDestroyed)
+	if !repairQuote.Ok {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Mỏ tài nguyên đang ở trạng thái nguyên vẹn tốt nhất."})
 		return
 	}
+	cost := repairQuote.Cost
 
 	// Check player stones
 	var stones int
@@ -288,10 +288,21 @@ func UpgradeApertureNode(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Loại node không hợp lệ"})
 		return
 	}
-	upgradeCost := int(float64(template.CostStones) * float64(n.Level) * 1.5)
-	if upgradeCost < 5 {
-		upgradeCost = 5
+	upgradeQuote, ok := quoteNodeUpgrade(nodeQuoteInput{
+		Level:            n.Level,
+		HP:               n.HP,
+		MaxHP:            n.MaxHP,
+		Destroyed:        n.IsDestroyed,
+		Category:         n.NodeCategory,
+		ProductionAmount: n.ProductionAmount,
+		DefensePower:     n.DefensePower,
+		HPBonus:          n.HPBonus,
+	}, template.CostStones, MaxNodeLevel)
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Đã đạt cấp tối đa (%d). Không thể nâng cấp thêm.", MaxNodeLevel)})
+		return
 	}
+	upgradeCost := upgradeQuote.Cost
 
 	// Check player stones
 	var stones int
@@ -314,31 +325,12 @@ func UpgradeApertureNode(c *gin.Context) {
 	}
 
 	// Calculate new stats
-	newLevel := n.Level + 1
-	newMaxHP := n.MaxHP + 500
-	hpGain := newMaxHP - n.MaxHP // HP increased by this amount
-
-	newProductionAmount := n.ProductionAmount
-	newDefensePower := n.DefensePower
-	newHPBonus := n.HPBonus
-
-	// Resource nodes gain +50% yield per level through the harvest formula
-	// (gamefx.ApertureYieldLevelStep), so production_amount is left untouched to
-	// avoid applying the level bonus twice. Defense nodes still scale in place.
-	if n.NodeCategory != "RESOURCE" {
-		if n.DefensePower > 0 {
-			newDefensePower = int(float64(n.DefensePower) * 1.25)
-			if newDefensePower == n.DefensePower {
-				newDefensePower = n.DefensePower + 1
-			}
-		}
-		if n.HPBonus > 0 {
-			newHPBonus = int(float64(n.HPBonus) * 1.25)
-			if newHPBonus == n.HPBonus {
-				newHPBonus = n.HPBonus + 1
-			}
-		}
-	}
+	newLevel := upgradeQuote.NewLevel
+	newMaxHP := upgradeQuote.NewMaxHP
+	hpGain := upgradeQuote.HPGain
+	newProductionAmount := upgradeQuote.NewProduction
+	newDefensePower := upgradeQuote.NewDefensePower
+	newHPBonus := upgradeQuote.NewHPBonus
 
 	// Apply upgrade
 	_, err = tx.Exec(`

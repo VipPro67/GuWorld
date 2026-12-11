@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -115,13 +116,12 @@ func CreateSect(c *gin.Context) {
 	}
 
 	// Deduct resources
-	res, err := tx.Exec(`UPDATE players SET primeval_stones = primeval_stones - $1 WHERE id = $2 AND primeval_stones >= $1`, cost, player.ID)
-	if err != nil {
+	if _, err := DebitStones(c.Request.Context(), tx, player.ID, StonesPrimeval, float64(cost), true); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Không đủ Nguyên Thạch để lập Tông môn"})
+			return
+		}
 		httperr.Respond(c, httperr.Internal("Deduct primeval stones failed", err))
-		return
-	}
-	if rows, _ := res.RowsAffected(); rows == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Không đủ Nguyên Thạch để lập Tông môn"})
 		return
 	}
 

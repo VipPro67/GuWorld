@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -236,8 +238,7 @@ func CreateTradeOffer(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không đủ Nguyên Thạch đưa trao đổi (Cần %.3f, hiện có %.3f)", offered.PrimevalStones, creator.PrimevalStones)})
 			return
 		}
-		_, err = tx.Exec(`UPDATE players SET primeval_stones = primeval_stones - $1 WHERE id = $2`, pricing.Quantize(offered.PrimevalStones), creator.ID)
-		if err != nil {
+		if _, err := DebitStones(c.Request.Context(), tx, creator.ID, StonesPrimeval, pricing.Quantize(offered.PrimevalStones), false); err != nil {
 			httperr.Respond(c, httperr.Internal("Lỗi trừ Nguyên Thạch", err))
 			return
 		}
@@ -251,8 +252,7 @@ func CreateTradeOffer(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không đủ Tiên Nguyên Thạch (Cần %.3f, hiện có %.3f)", offered.ImmortalStones, creator.ImmortalStones)})
 			return
 		}
-		_, err = tx.Exec(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2`, pricing.Quantize(offered.ImmortalStones), creator.ID)
-		if err != nil {
+		if _, err := DebitStones(c.Request.Context(), tx, creator.ID, StonesImmortal, pricing.Quantize(offered.ImmortalStones), false); err != nil {
 			httperr.Respond(c, httperr.Internal("Lỗi trừ Tiên Nguyên Thạch", err))
 			return
 		}
@@ -710,22 +710,30 @@ func AcceptTradeOffer(c *gin.Context) {
 	// 1. Deduct requested from Acceptor & give to Creator
 	if requested.PrimevalStones > 0 {
 		amt := pricing.Quantize(requested.PrimevalStones)
-		if _, err := tx.Exec(`UPDATE players SET primeval_stones = primeval_stones - $1 WHERE id = $2 AND primeval_stones >= $1`, amt, acceptor.ID); err != nil {
+		if _, err := DebitStones(c.Request.Context(), tx, acceptor.ID, StonesPrimeval, amt, true); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Không đủ Nguyên Thạch"})
+				return
+			}
 			httperr.Respond(c, httperr.Internal("Lỗi trừ Nguyên Thạch", err))
 			return
 		}
-		if _, err := tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, amt, creator.ID); err != nil {
+		if _, err := CreditStones(c.Request.Context(), tx, creator.ID, StonesPrimeval, amt); err != nil {
 			httperr.Respond(c, httperr.Internal("Lỗi cộng Nguyên Thạch", err))
 			return
 		}
 	}
 	if requested.ImmortalStones > 0 {
 		amt := pricing.Quantize(requested.ImmortalStones)
-		if _, err := tx.Exec(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2 AND immortal_stones >= $1`, amt, acceptor.ID); err != nil {
+		if _, err := DebitStones(c.Request.Context(), tx, acceptor.ID, StonesImmortal, amt, true); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Không đủ Tiên Nguyên Thạch"})
+				return
+			}
 			httperr.Respond(c, httperr.Internal("Lỗi trừ Tiên Nguyên Thạch", err))
 			return
 		}
-		if _, err := tx.Exec(`UPDATE players SET immortal_stones = immortal_stones + $1 WHERE id = $2`, amt, creator.ID); err != nil {
+		if _, err := CreditStones(c.Request.Context(), tx, creator.ID, StonesImmortal, amt); err != nil {
 			httperr.Respond(c, httperr.Internal("Lỗi cộng Tiên Nguyên Thạch", err))
 			return
 		}
@@ -772,14 +780,14 @@ func AcceptTradeOffer(c *gin.Context) {
 	// 2. Deliver offered from BHTH lock to Acceptor
 	if offered.PrimevalStones > 0 {
 		amt := pricing.Quantize(offered.PrimevalStones)
-		if _, err := tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, amt, acceptor.ID); err != nil {
+		if _, err := CreditStones(c.Request.Context(), tx, acceptor.ID, StonesPrimeval, amt); err != nil {
 			httperr.Respond(c, httperr.Internal("Lỗi cộng Nguyên Thạch", err))
 			return
 		}
 	}
 	if offered.ImmortalStones > 0 {
 		amt := pricing.Quantize(offered.ImmortalStones)
-		if _, err := tx.Exec(`UPDATE players SET immortal_stones = immortal_stones + $1 WHERE id = $2`, amt, acceptor.ID); err != nil {
+		if _, err := CreditStones(c.Request.Context(), tx, acceptor.ID, StonesImmortal, amt); err != nil {
 			httperr.Respond(c, httperr.Internal("Lỗi cộng Tiên Nguyên Thạch", err))
 			return
 		}
@@ -978,12 +986,12 @@ func CancelTradeOffer(c *gin.Context) {
 // restoreTradeOfferItems restores locked offer items back to creator
 func restoreTradeOfferItems(tx *sql.Tx, creatorID uuid.UUID, offered models.TradeOfferData) error {
 	if offered.PrimevalStones > 0 {
-		if _, err := tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, pricing.Quantize(offered.PrimevalStones), creatorID); err != nil {
+		if _, err := CreditStones(context.Background(), tx, creatorID, StonesPrimeval, pricing.Quantize(offered.PrimevalStones)); err != nil {
 			return err
 		}
 	}
 	if offered.ImmortalStones > 0 {
-		if _, err := tx.Exec(`UPDATE players SET immortal_stones = immortal_stones + $1 WHERE id = $2`, pricing.Quantize(offered.ImmortalStones), creatorID); err != nil {
+		if _, err := CreditStones(context.Background(), tx, creatorID, StonesImmortal, pricing.Quantize(offered.ImmortalStones)); err != nil {
 			return err
 		}
 	}

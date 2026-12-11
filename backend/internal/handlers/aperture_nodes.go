@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -124,12 +123,12 @@ func ManageApertureNodesBatch(c *gin.Context) {
 				return
 			}
 			if req.Action == "repair" {
-				cost := int(math.Ceil(float64(n.MaxHP-n.HP) / 50.0))
-				if cost <= 0 {
+				quote := quoteNodeRepair(n.HP, n.MaxHP, n.Destroyed)
+				if !quote.Ok {
 					c.JSON(http.StatusBadRequest, gin.H{"error": "Danh sách không có node nào cần sửa chữa"})
 					return
 				}
-				totalCost += cost
+				totalCost += quote.Cost
 				continue
 			}
 			if n.Level >= MaxNodeLevel {
@@ -141,11 +140,21 @@ func ManageApertureNodesBatch(c *gin.Context) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": "Loại node không hợp lệ: " + n.Type})
 				return
 			}
-			cost := int(float64(template.CostStones) * float64(n.Level) * 1.5)
-			if cost < 5 {
-				cost = 5
+			upgradeQuote, ok := quoteNodeUpgrade(nodeQuoteInput{
+				Level:            n.Level,
+				HP:               n.HP,
+				MaxHP:            n.MaxHP,
+				Destroyed:        n.Destroyed,
+				Category:         n.Category,
+				ProductionAmount: n.ProductionAmount,
+				DefensePower:     n.DefensePower,
+				HPBonus:          n.HPBonus,
+			}, template.CostStones, MaxNodeLevel)
+			if !ok {
+				c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("%s đã đạt cấp tối đa", n.Name)})
+				return
 			}
-			totalCost += cost
+			totalCost += upgradeQuote.Cost
 		}
 		var stones int
 		if err := tx.QueryRow(`SELECT FLOOR(immortal_stones)::BIGINT FROM players WHERE id = $1 FOR UPDATE`, playerID).Scan(&stones); err != nil {
@@ -158,9 +167,8 @@ func ManageApertureNodesBatch(c *gin.Context) {
 		}
 	}
 
-	var newStones float64
 	if totalCost > 0 {
-		if err := tx.QueryRow(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2 RETURNING immortal_stones`, totalCost, playerID).Scan(&newStones); err != nil {
+		if _, err := DebitStones(c.Request.Context(), tx, playerID, StonesImmortal, float64(totalCost), false); err != nil {
 			httperr.Respond(c, httperr.Internal("Lỗi khấu trừ Tiên Nguyên Thạch", err))
 			return
 		}
@@ -173,28 +181,18 @@ func ManageApertureNodesBatch(c *gin.Context) {
 				return
 			}
 		case "upgrade":
-			newLevel := n.Level + 1
-			newMaxHP := n.MaxHP + 500
-			newProduction := n.ProductionAmount
-			newDefense, newHPBonus := n.DefensePower, n.HPBonus
-			// Resource nodes gain yield from the harvest formula per level
-			// (gamefx.ApertureYieldLevelStep), so production_amount is not scaled
-			// here to avoid applying the level bonus twice.
-			if n.Category != "RESOURCE" {
-				if newDefense > 0 {
-					newDefense = int(float64(newDefense) * 1.25)
-					if newDefense == n.DefensePower {
-						newDefense++
-					}
-				}
-				if newHPBonus > 0 {
-					newHPBonus = int(float64(newHPBonus) * 1.25)
-					if newHPBonus == n.HPBonus {
-						newHPBonus++
-					}
-				}
-			}
-			if _, err := tx.Exec(`UPDATE aperture_resource_nodes SET level=$1, max_hp=$2, hp=hp+500, production_amount=$3, defense_power=$4, hp_bonus=$5, updated_at=NOW() WHERE id=$6`, newLevel, newMaxHP, newProduction, newDefense, newHPBonus, n.ID); err != nil {
+			template, _ := GetResourceNodeTemplate(n.Type)
+			quote, _ := quoteNodeUpgrade(nodeQuoteInput{
+				Level:            n.Level,
+				HP:               n.HP,
+				MaxHP:            n.MaxHP,
+				Destroyed:        n.Destroyed,
+				Category:         n.Category,
+				ProductionAmount: n.ProductionAmount,
+				DefensePower:     n.DefensePower,
+				HPBonus:          n.HPBonus,
+			}, template.CostStones, MaxNodeLevel)
+			if _, err := tx.Exec(`UPDATE aperture_resource_nodes SET level=$1, max_hp=$2, hp=hp+$3, production_amount=$4, defense_power=$5, hp_bonus=$6, updated_at=NOW() WHERE id=$7`, quote.NewLevel, quote.NewMaxHP, quote.HPGain, quote.NewProduction, quote.NewDefensePower, quote.NewHPBonus, n.ID); err != nil {
 				httperr.Respond(c, httperr.Internal("Lỗi nâng cấp node", err))
 				return
 			}

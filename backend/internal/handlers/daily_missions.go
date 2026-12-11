@@ -270,17 +270,17 @@ func ClaimDailyMission(c *gin.Context) {
 		httperr.Respond(c, httperr.Internal("Không thể nhận thưởng", err))
 		return
 	}
-	var query string
+	var currency StoneCurrency
 	switch rewardType {
 	case "primeval_stones":
-		query = `UPDATE players SET primeval_stones=primeval_stones+$1 WHERE id=$2`
+		currency = StonesPrimeval
 	case "immortal_stones":
-		query = `UPDATE players SET immortal_stones=immortal_stones+$1 WHERE id=$2`
+		currency = StonesImmortal
 	default:
 		httperr.Respond(c, httperr.Internal("Loại phần thưởng không hợp lệ", nil))
 		return
 	}
-	if _, err := tx.ExecContext(c.Request.Context(), query, reward, playerID); err != nil {
+	if _, err := CreditStones(c.Request.Context(), tx, playerID, currency, float64(reward)); err != nil {
 		httperr.Respond(c, httperr.Internal("Không thể cấp phần thưởng", err))
 		return
 	}

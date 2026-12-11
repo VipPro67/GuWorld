@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -79,15 +81,25 @@ func computeBountyEscrow(reward float64) (float64, float64, float64) {
 	return rewardQ, feeQ, totalQ
 }
 
-func bountyCurrencyCol(currency string) (string, error) {
+// bountyStoneCurrency maps a bounty order's wire currency name onto the wallet
+// currency the settlement paths pass to DebitStones/CreditStones.
+func bountyStoneCurrency(currency string) (StoneCurrency, error) {
 	switch strings.ToLower(strings.TrimSpace(currency)) {
 	case "primeval":
-		return "primeval_stones", nil
+		return StonesPrimeval, nil
 	case "immortal":
-		return "immortal_stones", nil
+		return StonesImmortal, nil
 	default:
 		return "", fmt.Errorf("Loại tiền tệ không hợp lệ")
 	}
+}
+
+func bountyCurrencyCol(currency string) (string, error) {
+	c, err := bountyStoneCurrency(currency)
+	if err != nil {
+		return "", err
+	}
+	return stoneColumn(c)
 }
 
 func canCollectHuntBounty(hunterRank, targetRank, targetSatKhi int, sameSectOrParty bool) bool {
@@ -296,7 +308,7 @@ func CreateBountyOrder(c *gin.Context) {
 	}
 
 	currency := strings.ToLower(strings.TrimSpace(req.Currency))
-	colName, err := bountyCurrencyCol(currency)
+	stoneCurrency, err := bountyStoneCurrency(currency)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -379,17 +391,11 @@ func CreateBountyOrder(c *gin.Context) {
 		return
 	}
 
-	var balance float64
-	if err := tx.QueryRow(fmt.Sprintf(`SELECT %s FROM players WHERE id = $1 FOR UPDATE`, colName), playerID).Scan(&balance); err != nil {
-		httperr.Respond(c, httperr.Internal("Không thể kiểm tra số dư", err))
-		return
-	}
-	if balance < totalLocked {
-		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không đủ tài nguyên (cần %.2f gồm phí niêm yết 4%%)", totalLocked)})
-		return
-	}
-
-	if _, err := tx.Exec(fmt.Sprintf(`UPDATE players SET %s = %s - $1, version = version + 1 WHERE id = $2`, colName, colName), totalLocked, playerID); err != nil {
+	if _, err := DebitStones(c.Request.Context(), tx, playerID, stoneCurrency, totalLocked, true); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không đủ tài nguyên (cần %.2f gồm phí niêm yết 4%%)", totalLocked)})
+			return
+		}
 		httperr.Respond(c, httperr.Internal("Không thể khóa tiền thưởng", err))
 		return
 	}
@@ -491,13 +497,13 @@ func CancelBountyOrder(c *gin.Context) {
 		return
 	}
 
-	colName, err := bountyCurrencyCol(currency)
+	stoneCurrency, err := bountyStoneCurrency(currency)
 	if err != nil {
 		httperr.Respond(c, httperr.Internal("Tiền tệ đơn không hợp lệ", err))
 		return
 	}
 
-	if _, err := tx.Exec(fmt.Sprintf(`UPDATE players SET %s = %s + $1, version = version + 1 WHERE id = $2`, colName, colName), rewardAmount, playerID); err != nil {
+	if _, err := CreditStones(c.Request.Context(), tx, playerID, stoneCurrency, rewardAmount); err != nil {
 		httperr.Respond(c, httperr.Internal("Không thể hoàn tiền thưởng", err))
 		return
 	}
@@ -587,11 +593,11 @@ func settlePlayerBountiesOnPvpKillTx(tx *sql.Tx, hunterID, targetID uuid.UUID, l
 	rows.Close()
 
 	for _, b := range pending {
-		colName, colErr := bountyCurrencyCol(b.currency)
-		if colErr != nil {
+		stoneCurrency, curErr := bountyStoneCurrency(b.currency)
+		if curErr != nil {
 			continue
 		}
-		if _, err := tx.Exec(fmt.Sprintf(`UPDATE players SET %s = %s + $1, version = version + 1 WHERE id = $2`, colName, colName), b.reward, hunterID); err != nil {
+		if _, err := CreditStones(context.Background(), tx, hunterID, stoneCurrency, b.reward); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE bounty_orders SET status = 'COMPLETED', fulfilled_by = $1, fulfilled_at = NOW() WHERE id = $2`, hunterID, b.id); err != nil {
@@ -676,11 +682,11 @@ func settleScoutBountiesOnDivination(viewerID, targetID uuid.UUID, report *model
 
 	var deferredNotifs []notify.Notification
 	for _, b := range pending {
-		colName, colErr := bountyCurrencyCol(b.currency)
-		if colErr != nil {
+		stoneCurrency, curErr := bountyStoneCurrency(b.currency)
+		if curErr != nil {
 			continue
 		}
-		if _, err := tx.Exec(fmt.Sprintf(`UPDATE players SET %s = %s + $1, version = version + 1 WHERE id = $2`, colName, colName), b.reward, viewerID); err != nil {
+		if _, err := CreditStones(context.Background(), tx, viewerID, stoneCurrency, b.reward); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE bounty_orders SET status = 'COMPLETED', fulfilled_by = $1, fulfilled_at = NOW() WHERE id = $2`, viewerID, b.id); err != nil {
@@ -762,7 +768,7 @@ func settleExpiredBountyOrders() error {
 			continue
 		}
 
-		colName, colErr := bountyCurrencyCol(currency)
+		stoneCurrency, colErr := bountyStoneCurrency(currency)
 		if colErr != nil {
 			tx.Rollback()
 			continue
@@ -775,7 +781,7 @@ func settleExpiredBountyOrders() error {
 			reasonText = "mục tiêu không còn tồn tại"
 		}
 
-		if _, err := tx.Exec(fmt.Sprintf(`UPDATE players SET %s = %s + $1, version = version + 1 WHERE id = $2`, colName, colName), rewardAmount, creatorID); err != nil {
+		if _, err := CreditStones(context.Background(), tx, creatorID, stoneCurrency, rewardAmount); err != nil {
 			tx.Rollback()
 			logger.S.Errorf("Failed to refund expired bounty %s: %v", id, err)
 			continue

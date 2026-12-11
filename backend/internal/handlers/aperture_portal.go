@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -116,31 +117,16 @@ func EnterAperturePortal(c *gin.Context) {
 		return
 	}
 
-	var inCombatSession bool
-	_ = db.DB.QueryRowContext(c.Request.Context(), `
-		SELECT EXISTS(
-			SELECT 1 FROM players
-			WHERE id = $1 AND active_combat IS NOT NULL
-		)
-	`, playerID).Scan(&inCombatSession)
-	if inCombatSession {
-		c.JSON(http.StatusConflict, gin.H{"error": "Không thể bước vào Môn Hộ khi đang trong trận chiến thời gian thực."})
-		return
-	}
-
-	handedOff, handoffErr := middleware.BeginRealtimeHandoff(playerID)
-	if handoffErr != nil {
+	finishRealtime, abortRealtime, guardErr := beginInstanceTransition(c.Request.Context(), playerID, true)
+	if guardErr != nil {
+		if errors.Is(guardErr, ErrInstanceTransitionInCombat) {
+			c.JSON(http.StatusConflict, gin.H{"error": "Không thể bước vào Môn Hộ khi đang trong trận chiến thời gian thực."})
+			return
+		}
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Không thể tạm dừng điều khiển thời gian thực, vui lòng thử lại."})
 		return
 	}
-	var realtimeFinished bool
-	if handedOff {
-		defer func() {
-			if !realtimeFinished {
-				middleware.AbortRealtimeHandoff(playerID)
-			}
-		}()
-	}
+	defer abortRealtime()
 
 	tx, err := db.DB.BeginTx(c.Request.Context(), nil)
 	if err != nil {
@@ -333,10 +319,7 @@ func EnterAperturePortal(c *gin.Context) {
 		return
 	}
 
-	if handedOff {
-		middleware.FinishRealtimeHandoff(playerID)
-		realtimeFinished = true
-	}
+	finishRealtime()
 	if ownerNotification.ID != "" {
 		notify.Publish(ownerNotification)
 	}
@@ -361,31 +344,16 @@ func LeaveAperture(c *gin.Context) {
 		return
 	}
 
-	var inCombatSession bool
-	_ = db.DB.QueryRowContext(c.Request.Context(), `
-		SELECT EXISTS(
-			SELECT 1 FROM players
-			WHERE id = $1 AND active_combat IS NOT NULL
-		)
-	`, playerID).Scan(&inCombatSession)
-	if inCombatSession {
-		c.JSON(http.StatusConflict, gin.H{"error": "Không thể rời khỏi Tiên Khiếu khi đang trong trận chiến thời gian thực."})
-		return
-	}
-
-	handedOff, handoffErr := middleware.BeginRealtimeHandoff(playerID)
-	if handoffErr != nil {
+	finishRealtime, abortRealtime, guardErr := beginInstanceTransition(c.Request.Context(), playerID, true)
+	if guardErr != nil {
+		if errors.Is(guardErr, ErrInstanceTransitionInCombat) {
+			c.JSON(http.StatusConflict, gin.H{"error": "Không thể rời khỏi Tiên Khiếu khi đang trong trận chiến thời gian thực."})
+			return
+		}
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Không thể tạm dừng điều khiển thời gian thực, vui lòng thử lại."})
 		return
 	}
-	var realtimeFinished bool
-	if handedOff {
-		defer func() {
-			if !realtimeFinished {
-				middleware.AbortRealtimeHandoff(playerID)
-			}
-		}()
-	}
+	defer abortRealtime()
 
 	tx, err := db.DB.BeginTx(c.Request.Context(), nil)
 	if err != nil {
@@ -477,10 +445,7 @@ func LeaveAperture(c *gin.Context) {
 		return
 	}
 
-	if handedOff {
-		middleware.FinishRealtimeHandoff(playerID)
-		realtimeFinished = true
-	}
+	finishRealtime()
 	postCommitLeave()
 
 	c.JSON(http.StatusOK, gin.H{
@@ -587,31 +552,16 @@ func EvictGuest(c *gin.Context) {
 		return
 	}
 
-	var inCombatSession bool
-	_ = db.DB.QueryRowContext(c.Request.Context(), `
-		SELECT EXISTS(
-			SELECT 1 FROM players
-			WHERE id = $1 AND active_combat IS NOT NULL
-		)
-	`, guestUUID).Scan(&inCombatSession)
-	if inCombatSession {
-		c.JSON(http.StatusConflict, gin.H{"error": "Không thể trục xuất khách khi họ đang trong trận chiến thời gian thực."})
-		return
-	}
-
-	handedOff, handoffErr := middleware.BeginRealtimeHandoff(guestUUID)
-	if handoffErr != nil {
+	finishRealtime, abortRealtime, guardErr := beginInstanceTransition(c.Request.Context(), guestUUID, true)
+	if guardErr != nil {
+		if errors.Is(guardErr, ErrInstanceTransitionInCombat) {
+			c.JSON(http.StatusConflict, gin.H{"error": "Không thể trục xuất khách khi họ đang trong trận chiến thời gian thực."})
+			return
+		}
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Không thể tạm dừng điều khiển thời gian thực của khách, vui lòng thử lại."})
 		return
 	}
-	var realtimeFinished bool
-	if handedOff {
-		defer func() {
-			if !realtimeFinished {
-				middleware.AbortRealtimeHandoff(guestUUID)
-			}
-		}()
-	}
+	defer abortRealtime()
 
 	tx, err := db.DB.BeginTx(c.Request.Context(), nil)
 	if err != nil {
@@ -681,10 +631,7 @@ func EvictGuest(c *gin.Context) {
 		return
 	}
 
-	if handedOff {
-		middleware.FinishRealtimeHandoff(guestUUID)
-		realtimeFinished = true
-	}
+	finishRealtime()
 	postCommitEvict()
 
 	c.JSON(http.StatusOK, gin.H{"message": "Đã trục xuất khách ra ngoài Môn Hộ thế giới thành công."})

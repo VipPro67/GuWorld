@@ -3,6 +3,7 @@ package handlers
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"math/rand"
@@ -400,31 +401,16 @@ func AnchorAperture(c *gin.Context) {
 		req.AccessPolicy = "OPEN"
 	}
 
-	var inCombatSession bool
-	_ = db.DB.QueryRowContext(c.Request.Context(), `
-		SELECT EXISTS(
-			SELECT 1 FROM players
-			WHERE id = $1 AND active_combat IS NOT NULL
-		)
-	`, playerID).Scan(&inCombatSession)
-	if inCombatSession {
-		c.JSON(http.StatusConflict, gin.H{"error": "Không thể Hạ Khiếu khi đang trong trận chiến thời gian thực."})
-		return
-	}
-
-	handedOff, handoffErr := middleware.BeginRealtimeHandoff(playerID)
-	if handoffErr != nil {
+	finishRealtime, abortRealtime, guardErr := beginInstanceTransition(c.Request.Context(), playerID, true)
+	if guardErr != nil {
+		if errors.Is(guardErr, ErrInstanceTransitionInCombat) {
+			c.JSON(http.StatusConflict, gin.H{"error": "Không thể Hạ Khiếu khi đang trong trận chiến thời gian thực."})
+			return
+		}
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Không thể tạm dừng điều khiển thời gian thực, vui lòng thử lại."})
 		return
 	}
-	var realtimeFinished bool
-	if handedOff {
-		defer func() {
-			if !realtimeFinished {
-				middleware.AbortRealtimeHandoff(playerID)
-			}
-		}()
-	}
+	defer abortRealtime()
 
 	tx, err := db.DB.BeginTx(c.Request.Context(), nil)
 	if err != nil {
@@ -529,10 +515,7 @@ func AnchorAperture(c *gin.Context) {
 		return
 	}
 
-	if handedOff {
-		middleware.FinishRealtimeHandoff(playerID)
-		realtimeFinished = true
-	}
+	finishRealtime()
 	apUUID, _ := uuid.Parse(ap.ID)
 	syncSpatialPlayer(playerID, "aperture_interior", 10, 10, apUUID)
 
@@ -561,31 +544,16 @@ func UnanchorAperture(c *gin.Context) {
 		return
 	}
 
-	var inCombatSession bool
-	_ = db.DB.QueryRowContext(c.Request.Context(), `
-		SELECT EXISTS(
-			SELECT 1 FROM players
-			WHERE id = $1 AND active_combat IS NOT NULL
-		)
-	`, playerID).Scan(&inCombatSession)
-	if inCombatSession {
-		c.JSON(http.StatusConflict, gin.H{"error": "Không thể thu khiếu khi đang trong trận chiến thời gian thực."})
-		return
-	}
-
-	handedOff, handoffErr := middleware.BeginRealtimeHandoff(playerID)
-	if handoffErr != nil {
+	finishRealtime, abortRealtime, guardErr := beginInstanceTransition(c.Request.Context(), playerID, true)
+	if guardErr != nil {
+		if errors.Is(guardErr, ErrInstanceTransitionInCombat) {
+			c.JSON(http.StatusConflict, gin.H{"error": "Không thể thu khiếu khi đang trong trận chiến thời gian thực."})
+			return
+		}
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Không thể tạm dừng điều khiển thời gian thực, vui lòng thử lại."})
 		return
 	}
-	var realtimeFinished bool
-	if handedOff {
-		defer func() {
-			if !realtimeFinished {
-				middleware.AbortRealtimeHandoff(playerID)
-			}
-		}()
-	}
+	defer abortRealtime()
 
 	tx, err := db.DB.BeginTx(c.Request.Context(), nil)
 	if err != nil {
@@ -724,10 +692,7 @@ func UnanchorAperture(c *gin.Context) {
 		return
 	}
 
-	if handedOff {
-		middleware.FinishRealtimeHandoff(playerID)
-		realtimeFinished = true
-	}
+	finishRealtime()
 	syncSpatialPlayer(playerID, destRegion, destX, destY, uuid.Nil)
 
 	publishAperturePortalMarkerChange("portal_despawn", destRegion)

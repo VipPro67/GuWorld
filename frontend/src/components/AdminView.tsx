@@ -94,6 +94,13 @@ import { FeedbackAdminTab } from "./admin/FeedbackAdminTab";
 import { MarketplaceAdminTab } from "./admin/MarketplaceAdminTab";
 import { RegionLootAdminTab } from "./admin/RegionLootAdminTab";
 import { TeleportAdminTab } from "./admin/TeleportAdminTab";
+import {
+  PLAYER_RESOURCES,
+  buildPlayerResourceUrl,
+  readPlayerResourcePayload,
+  type PlayerResourcePayload,
+  type PlayerResourceSpec,
+} from "./admin/playerResources";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8080";
 const PLAYER_QUERY_DEFAULTS = { page: "1", page_size: "50", search: "", search_by: "all", sort: "created_at", direction: "desc" };
@@ -1241,105 +1248,144 @@ export const AdminView: React.FC<{ authorized?: boolean; embedded?: boolean; ini
     if (selectedId) fetchDetail(selectedId);
   }, [selectedId, fetchDetail]);
 
-  const fetchPlayerItems = useCallback(async (id: string) => {
-    setPlayerItemsLoading(true);
+  /**
+   * Shared loader for the per-player sub-resource tabs. Endpoint, query and
+   * payload rules live in PLAYER_RESOURCES; each tab only supplies its state.
+   */
+  const loadPlayerResource = useCallback(async <T,>(
+    spec: PlayerResourceSpec,
+    id: string,
+    state: {
+      page?: number;
+      limit?: number;
+      search?: string;
+      setLoading: (loading: boolean) => void;
+      setItems: (items: T[]) => void;
+      setTotal?: (total: number) => void;
+    }
+  ): Promise<PlayerResourcePayload<T> | undefined> => {
+    state.setLoading(true);
     try {
-      const params = new URLSearchParams({ page: String(playerItemsPage), limit: String(playerItemsLimit) });
-      if (playerItemsSearch.trim()) params.set("search", playerItemsSearch.trim());
-      const res = await authFetch(`${BACKEND_URL}/api/admin/players/${id}/items?${params}`);
-      if (res.ok) {
-        const data = await res.json();
-        setPlayerItems(data.data || []);
-        setPlayerItemsTotal(data.total || 0);
-      }
-    } catch {} finally { setPlayerItemsLoading(false); }
-  }, [playerItemsPage, playerItemsLimit, playerItemsSearch]);
+      const url = buildPlayerResourceUrl(BACKEND_URL, id, spec, {
+        page: state.page,
+        limit: state.limit,
+        search: state.search,
+      });
+      const res = await authFetch(url);
+      if (!res.ok) return undefined;
+      const payload = readPlayerResourcePayload<T>(spec, await res.json());
+      state.setItems(payload.items);
+      state.setTotal?.(payload.total ?? 0);
+      return payload;
+    } catch {
+      return undefined;
+    } finally {
+      state.setLoading(false);
+    }
+  }, []);
+
+  const fetchPlayerItems = useCallback(async (id: string) => {
+    await loadPlayerResource(PLAYER_RESOURCES.items, id, {
+      page: playerItemsPage,
+      limit: playerItemsLimit,
+      search: playerItemsSearch,
+      setLoading: setPlayerItemsLoading,
+      setItems: setPlayerItems,
+      setTotal: setPlayerItemsTotal,
+    });
+  }, [loadPlayerResource, playerItemsPage, playerItemsLimit, playerItemsSearch]);
 
   const fetchPlayerGus = useCallback(async (id: string) => {
-    setPlayerGusLoading(true);
-    try {
-      const params = new URLSearchParams({ page: String(playerGusPage), limit: String(playerGusLimit) });
-      if (playerGusSearch.trim()) params.set("search", playerGusSearch.trim());
-      const res = await authFetch(`${BACKEND_URL}/api/admin/players/${id}/gus?${params}`);
-      if (res.ok) {
-        const data = await res.json();
-        setPlayerGus(data.data || []);
-        setPlayerGusTotal(data.total || 0);
-      }
-    } catch {} finally { setPlayerGusLoading(false); }
-  }, [playerGusPage, playerGusLimit, playerGusSearch]);
+    await loadPlayerResource(PLAYER_RESOURCES.gus, id, {
+      page: playerGusPage,
+      limit: playerGusLimit,
+      search: playerGusSearch,
+      setLoading: setPlayerGusLoading,
+      setItems: setPlayerGus,
+      setTotal: setPlayerGusTotal,
+    });
+  }, [loadPlayerResource, playerGusPage, playerGusLimit, playerGusSearch]);
 
   const fetchPlayerPets = useCallback(async (id: string) => {
-    setPlayerPetsLoading(true);
-    try {
-      const params = new URLSearchParams({ page: String(playerPetsPage), limit: String(playerPetsLimit) });
-      if (playerPetsSearch.trim()) params.set("search", playerPetsSearch.trim());
-      const res = await authFetch(`${BACKEND_URL}/api/admin/players/${id}/pets?${params}`);
-      if (res.ok) {
-        const data = await res.json();
-        setPlayerPets(data.data || []);
-        setPlayerPetsTotal(data.total || 0);
-      }
-    } catch {} finally { setPlayerPetsLoading(false); }
-  }, [playerPetsPage, playerPetsLimit, playerPetsSearch]);
+    await loadPlayerResource(PLAYER_RESOURCES.pets, id, {
+      page: playerPetsPage,
+      limit: playerPetsLimit,
+      search: playerPetsSearch,
+      setLoading: setPlayerPetsLoading,
+      setItems: setPlayerPets,
+      setTotal: setPlayerPetsTotal,
+    });
+  }, [loadPlayerResource, playerPetsPage, playerPetsLimit, playerPetsSearch]);
 
   const fetchPlayerQuests = useCallback(async (id: string) => {
-    setPlayerQuestsLoading(true);
-    try {
-      const res = await authFetch(`${BACKEND_URL}/api/admin/players/${id}/quests`);
-      if (res.ok) setPlayerQuests((await res.json()).data || []);
-    } catch {} finally { setPlayerQuestsLoading(false); }
-  }, []);
+    await loadPlayerResource(PLAYER_RESOURCES.quests, id, {
+      setLoading: setPlayerQuestsLoading,
+      setItems: setPlayerQuests,
+    });
+  }, [loadPlayerResource]);
 
   const fetchInstanceSessions = useCallback(async (id: string) => {
-    setInstanceSessionsLoading(true);
-    try {
-      const res = await authFetch(`${BACKEND_URL}/api/admin/players/${id}/instance-sessions`);
-      if (res.ok) setInstanceSessions((await res.json()).data || []);
-    } catch {} finally { setInstanceSessionsLoading(false); }
-  }, []);
+    await loadPlayerResource(PLAYER_RESOURCES.instances, id, {
+      setLoading: setInstanceSessionsLoading,
+      setItems: setInstanceSessions,
+    });
+  }, [loadPlayerResource]);
 
   const fetchPlayerSectMissions = useCallback(async (id: string) => {
-    setPlayerSectMissionsLoading(true);
-    try { const res = await authFetch(`${BACKEND_URL}/api/admin/players/${id}/sect-missions`); if(res.ok) setPlayerSectMissions((await res.json()).data || []); }
-    catch {} finally { setPlayerSectMissionsLoading(false); }
-  }, []);
+    await loadPlayerResource(PLAYER_RESOURCES.sect_missions, id, {
+      setLoading: setPlayerSectMissionsLoading,
+      setItems: setPlayerSectMissions,
+    });
+  }, [loadPlayerResource]);
 
   const fetchPlayerTrackingMarks = useCallback(async (id: string) => {
-    setPlayerTrackingMarksLoading(true);
-    try { const res=await authFetch(`${BACKEND_URL}/api/admin/players/${id}/tracking-marks`);if(res.ok)setPlayerTrackingMarks((await res.json()).data||[]); }
-    catch {} finally { setPlayerTrackingMarksLoading(false); }
-  }, []);
+    await loadPlayerResource(PLAYER_RESOURCES.tracking_marks, id, {
+      setLoading: setPlayerTrackingMarksLoading,
+      setItems: setPlayerTrackingMarks,
+    });
+  }, [loadPlayerResource]);
 
   const fetchPlayerAchievements = useCallback(async (id: string) => {
-    setPlayerAchievementsLoading(true);
-    try { const res=await authFetch(`${BACKEND_URL}/api/admin/players/${id}/achievements`);if(res.ok){const data=await res.json();setPlayerAchievements(data.data||[]);setAvailableAchievements(data.available||[]);if(data.available?.length)setAchievementToGrant(current=>current||data.available[0].id);} }
-    catch {} finally { setPlayerAchievementsLoading(false); }
-  }, []);
+    const payload = await loadPlayerResource(PLAYER_RESOURCES.achievements, id, {
+      setLoading: setPlayerAchievementsLoading,
+      setItems: setPlayerAchievements,
+    });
+    const available = Array.isArray(payload?.companion)
+      ? (payload.companion as ApiResponseData[])
+      : [];
+    setAvailableAchievements(available);
+    if (available.length) {
+      setAchievementToGrant((current) => current || String(available[0].id));
+    }
+  }, [loadPlayerResource]);
 
   const fetchPlayerGuHouses = useCallback(async (id: string) => {
-    setPlayerGuHousesLoading(true);
-    try {
-      const res = await authFetch(`${BACKEND_URL}/api/admin/players/${id}/gu-houses`);
-      if (res.ok) {
-        const data = await res.json();
-        setPlayerGuHouses(Array.isArray(data) ? data : data.houses || []);
-      }
-    } catch {} finally { setPlayerGuHousesLoading(false); }
-  }, []);
+    await loadPlayerResource(PLAYER_RESOURCES.gu_houses, id, {
+      setLoading: setPlayerGuHousesLoading,
+      setItems: setPlayerGuHouses,
+    });
+  }, [loadPlayerResource]);
 
   const fetchPlayerKillerMoves = useCallback(async (id: string) => {
-    setPlayerKillerMovesLoading(true);
-    try {
-      const res = await authFetch(`${BACKEND_URL}/api/admin/players/${id}/killer-moves`);
-      if (res.ok) {
-        const data = await res.json();
-        setPlayerKillerMoves(Array.isArray(data) ? data : data.moves || []);
-      }
-    } catch {} finally { setPlayerKillerMovesLoading(false); }
-  }, []);
+    await loadPlayerResource(PLAYER_RESOURCES.killer_moves, id, {
+      setLoading: setPlayerKillerMovesLoading,
+      setItems: setPlayerKillerMoves,
+    });
+  }, [loadPlayerResource]);
 
-
+  // Tab -> loader. Keeps `exec` from repeating a ten-branch refresh chain.
+  const playerResourceLoaders: Partial<Record<typeof activeTab, (id: string) => void>> = {
+    items: fetchPlayerItems,
+    gus: fetchPlayerGus,
+    pets: fetchPlayerPets,
+    quests: fetchPlayerQuests,
+    instances: fetchInstanceSessions,
+    sect_missions: fetchPlayerSectMissions,
+    tracking_marks: fetchPlayerTrackingMarks,
+    achievements: fetchPlayerAchievements,
+    gu_houses: fetchPlayerGuHouses,
+    killer_moves: fetchPlayerKillerMoves,
+  };
 
   useEffect(() => {
     if (selectedId && activeTab === "items") fetchPlayerItems(selectedId);
@@ -1401,16 +1447,7 @@ export const AdminView: React.FC<{ authorized?: boolean; embedded?: boolean; ini
       if (!res.ok) throw new Error(data.error || "Thất bại");
       if (selectedId) {
         fetchDetail(selectedId);
-        if (activeTab === "items") fetchPlayerItems(selectedId);
-        else if (activeTab === "gus") fetchPlayerGus(selectedId);
-        else if (activeTab === "pets") fetchPlayerPets(selectedId);
-        else if (activeTab === "quests") fetchPlayerQuests(selectedId);
-        else if (activeTab === "instances") fetchInstanceSessions(selectedId);
-        else if (activeTab === "sect_missions") fetchPlayerSectMissions(selectedId);
-        else if (activeTab === "tracking_marks") fetchPlayerTrackingMarks(selectedId);
-        else if (activeTab === "achievements") fetchPlayerAchievements(selectedId);
-        else if (activeTab === "gu_houses") fetchPlayerGuHouses(selectedId);
-        else if (activeTab === "killer_moves") fetchPlayerKillerMoves(selectedId);
+        playerResourceLoaders[activeTab]?.(selectedId);
       }
       if (addToast) addToast(data.message || "Thành công", "success");
       return true;

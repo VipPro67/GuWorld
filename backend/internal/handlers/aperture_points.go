@@ -2669,8 +2669,11 @@ func UpgradeAperturePoint(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Tiên Nguyên Thạch không đủ để nâng cấp (Yêu cầu: %d, Hiện có: %d).", upgradeCost, stones)})
 		return
 	}
-	var newStones float64
-	if err := tx.QueryRow(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2 AND immortal_stones >= $1 RETURNING immortal_stones`, upgradeCost, playerID).Scan(&newStones); err != nil {
+	if _, err := DebitStones(c.Request.Context(), tx, playerID, StonesImmortal, float64(upgradeCost), true); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Tiên Nguyên Thạch không đủ để nâng cấp (Yêu cầu: %d).", upgradeCost)})
+			return
+		}
 		httperr.Respond(c, httperr.Internal("Lỗi khấu trừ Tiên Nguyên Thạch", err))
 		return
 	}
@@ -2688,7 +2691,7 @@ func UpgradeAperturePoint(c *gin.Context) {
 	respondActionWithInventory(c, http.StatusOK, models.Player{Account: models.Account{ID: playerID}}, gin.H{
 		"message":         fmt.Sprintf("Nâng cấp %s lên cấp %d thành công! Tiêu tốn %d Tiên Nguyên Thạch.", pt.Name, newLevel, upgradeCost),
 		"new_level":       newLevel,
-		"immortal_stones": newStones,
+		"immortal_stones": float64(stones - upgradeCost),
 	})
 }
 

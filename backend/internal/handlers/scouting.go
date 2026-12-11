@@ -816,7 +816,10 @@ func ResonanceScan(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Không đủ Tiên Nguyên Thạch!"})
 			return
 		}
-		_, _ = db.DB.ExecContext(c.Request.Context(), `UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2`, tntCost, viewer.ID)
+		if _, err := DebitStones(c.Request.Context(), db.DB, viewer.ID, StonesImmortal, tntCost, false); err != nil {
+			httperr.Respond(c, httperr.Internal("Không thể trừ Tiên Nguyên Thạch", err))
+			return
+		}
 	} else {
 		// Fixed mana cost, never a percentage.
 		manaCost := resonanceScanManaCost

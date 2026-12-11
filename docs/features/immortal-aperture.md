@@ -58,7 +58,7 @@ Node, resource, worker, NPC, swarm và tribulation parameters nằm trong schema
 ## Mã nguồn liên quan
 
 - Backend: `backend/internal/handlers/aperture_core.go`, `aperture_portal.go`, `aperture_points.go`, `exploration_grid.go`, `ground_drops.go`, `backend/internal/gamefx/scouting_engine.go`, `tribulation_multiform.go`, `tribulation_handlers.go`, `legacy_engage_tribulation.go`, `legacy_resolve_tribulation.go`.
-- Frontend: `frontend/src/store/slices/apertureSlice.ts`, `frontend/src/components/ImmortalApertureView.tsx` và `frontend/src/components/ExplorationMap.tsx`.
+- Frontend: `frontend/src/store/slices/apertureSlice.ts` (qua port `aperturePort.ts`), shell `frontend/src/components/ImmortalApertureView.tsx` với năm tab tách riêng trong `frontend/src/components/aperture/` (`ApertureOverviewTab`, `ApertureMapTab`, `ApertureDaoTab`, `ApertureVariantTab`, cùng `AperturePointsPanel`) và `frontend/src/components/ExplorationMap.tsx`.
 
 ## Hệ thống Đa Dạng Hóa Tai Kiếp (Multi-form Tribulation)
 Tai kiếp Tiên Khiếu vận hành theo 3 Archetype và vòng đời 3 giai đoạn:

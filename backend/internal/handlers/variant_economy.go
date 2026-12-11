@@ -448,7 +448,7 @@ func BuildSettlement(c *gin.Context) {
 	const foodStorage = 5000
 	const security = 50.0
 
-	if _, err := tx.Exec(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2`, villageBuildCost, playerID); err != nil {
+	if _, err := DebitStones(c.Request.Context(), tx, playerID, StonesImmortal, villageBuildCost, false); err != nil {
 		httperr.Respond(c, httperr.Internal("Không thể khấu trừ Tiên Nguyên Thạch", err))
 		return
 	}
@@ -595,7 +595,7 @@ func UpgradeSettlement(c *gin.Context) {
 		return
 	}
 
-	if _, err := tx.Exec(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2`, upgradeCost, playerID); err != nil {
+	if _, err := DebitStones(c.Request.Context(), tx, playerID, StonesImmortal, upgradeCost, false); err != nil {
 		httperr.Respond(c, httperr.Internal("Không thể khấu trừ Tiên Nguyên Thạch", err))
 		return
 	}

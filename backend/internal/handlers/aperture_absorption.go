@@ -548,16 +548,15 @@ func markApertureAbsorptionInterrupted(tx *sql.Tx, playerID uuid.UUID) error {
 }
 
 func chargeAbsorptionCost(ctx context.Context, tx *sql.Tx, playerID string, cost float64) error {
-	res, err := tx.ExecContext(ctx, `
-		UPDATE players SET immortal_stones = immortal_stones - $1,
-			version = version + 1, state_revision = state_revision + 1
-		WHERE id = $2 AND immortal_stones >= $1
-	`, cost, playerID)
+	pid, err := uuid.Parse(playerID)
 	if err != nil {
-		return fmt.Errorf("charging absorption cost: %w", err)
+		return fmt.Errorf("charging absorption cost: invalid player id: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return errors.New("không đủ Tiên Thạch để kết toán nghi thức hấp thụ")
+	if _, err := DebitStones(ctx, tx, pid, StonesImmortal, cost, true); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return errors.New("không đủ Tiên Thạch để kết toán nghi thức hấp thụ")
+		}
+		return fmt.Errorf("charging absorption cost: %w", err)
 	}
 	return nil
 }

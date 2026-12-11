@@ -258,17 +258,10 @@ func mutatePlayerInTx(tx *sql.Tx, playerID uuid.UUID, opts PlayerMutationOptions
 }
 
 // deductPlayerImmortalStonesTx atomically deducts immortal_stones and increments
-// both version and state_revision so client snapshots never drift.
+// both version and state_revision so client snapshots never drift. It is a thin
+// compatibility wrapper over the wallet module's immortal-stone debit.
 func deductPlayerImmortalStonesTx(ctx context.Context, tx *sql.Tx, playerID uuid.UUID, cost float64, checkBalance bool) (float64, error) {
-	query := `UPDATE players SET immortal_stones = immortal_stones - $1, version = version + 1, state_revision = COALESCE(state_revision, 0) + 1 WHERE id = $2 RETURNING immortal_stones`
-	if checkBalance {
-		query = `UPDATE players SET immortal_stones = immortal_stones - $1, version = version + 1, state_revision = COALESCE(state_revision, 0) + 1 WHERE id = $2 AND immortal_stones >= $1 RETURNING immortal_stones`
-	}
-	var newStones float64
-	if err := tx.QueryRowContext(ctx, query, cost, playerID).Scan(&newStones); err != nil {
-		return 0, err
-	}
-	return newStones, nil
+	return DebitStones(ctx, tx, playerID, StonesImmortal, cost, checkBalance)
 }
 
 // persistPlayerStonesAndMasteriesTx persists stone balances and path_masteries

@@ -178,13 +178,11 @@ type apertureQueryRower interface {
 // computeBulkRepairCost returns the repair cost for a node after applying a
 // bulk fee multiplier (rounded up). Destroyed nodes cannot be repaired.
 func computeBulkRepairCost(hp, maxHP int, isDestroyed bool, feeMultiplier float64) (baseCost, totalCost int) {
-	if isDestroyed {
+	quote := quoteNodeRepair(hp, maxHP, isDestroyed)
+	if !quote.Ok {
 		return 0, 0
 	}
-	baseCost = int(math.Ceil(float64(maxHP-hp) / 50.0))
-	if baseCost <= 0 {
-		return 0, 0
-	}
+	baseCost = quote.Cost
 	totalCost = int(math.Ceil(float64(baseCost) * feeMultiplier))
 	return baseCost, totalCost
 }

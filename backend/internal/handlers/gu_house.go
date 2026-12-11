@@ -1033,7 +1033,10 @@ func RepairGuHouse(c *gin.Context) {
 			return
 		}
 
-		_, _ = tx.Exec(`UPDATE players SET primeval_stones = primeval_stones - $1 WHERE id=$2`, cost, playerID)
+		if _, err := DebitStones(c.Request.Context(), tx, playerID, StonesPrimeval, float64(cost), false); err != nil {
+			httperr.Respond(c, httperr.Internal("Không thể trừ Nguyên Thạch tu sửa", err))
+			return
+		}
 		currentDurability = 100.0
 	}
 

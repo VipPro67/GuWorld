@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net/http"
@@ -492,7 +493,7 @@ func UpdateFeedbackStatus(c *gin.Context) {
 			if authorRank >= 6 {
 				// Cổ Tiên: Thưởng 5 Tiên Nguyên Thạch
 				immortalStones += 5.0
-				_, err = tx.Exec("UPDATE players SET immortal_stones = $1 WHERE id = $2", immortalStones, authorID)
+				_, err = CreditStones(context.Background(), tx, authorID, StonesImmortal, 5)
 				if err == nil {
 					content = fmt.Sprintf("Chúc mừng đạo hữu! Góp ý '%s' của đạo hữu đã được Thiên Đạo tiếp nhận phát triển (Trạng thái: %s). Thiên Đạo ban thưởng đạo hữu 5 Tiên Nguyên Thạch làm khích lệ!", title, statusLower)
 					_, _ = tx.Exec(`
@@ -503,7 +504,7 @@ func UpdateFeedbackStatus(c *gin.Context) {
 				}
 			} else {
 				// Cổ Sư Phàm nhân: Thưởng 500 Nguyên Thạch
-				_, err = tx.Exec("UPDATE players SET primeval_stones = primeval_stones + 500 WHERE id = $1", authorID)
+				_, err = CreditStones(context.Background(), tx, authorID, StonesPrimeval, 500)
 				if err == nil {
 					content = fmt.Sprintf("Chúc mừng đạo hữu! Góp ý '%s' của đạo hữu đã được Thiên Đạo tiếp nhận phát triển (Trạng thái: %s). Thiên Đạo ban thưởng đạo hữu 500 Nguyên Thạch làm khích lệ!", title, statusLower)
 					_, _ = tx.Exec(`

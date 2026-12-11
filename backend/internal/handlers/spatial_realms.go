@@ -1108,7 +1108,7 @@ func ClaimInheritanceAltar(c *gin.Context) {
 	// 6c. Primeval Stones
 	if meta.Rewards.PrimevalStones > 0 {
 		player.PrimevalStones += float64(meta.Rewards.PrimevalStones)
-		if _, err := tx.ExecContext(c.Request.Context(), `UPDATE players SET primeval_stones = $1, version = version + 1 WHERE id = $2`, player.PrimevalStones, playerID); err != nil {
+		if _, err := CreditStones(c.Request.Context(), tx, playerID, StonesPrimeval, float64(meta.Rewards.PrimevalStones)); err != nil {
 			httperr.Respond(c, httperr.Internal("Không thể cấp phát nguyên thạch truyền thừa", err))
 			return
 		}

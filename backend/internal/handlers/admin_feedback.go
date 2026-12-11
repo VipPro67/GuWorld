@@ -175,8 +175,7 @@ func AdminUpdateFeedbackStatus(c *gin.Context) {
 
 	rewardGranted := alreadyRewarded
 	if req.RewardStones > 0 && !alreadyRewarded {
-		_, err = tx.ExecContext(c.Request.Context(), `UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, req.RewardStones, authorID)
-		if err != nil {
+		if _, err := CreditStones(c.Request.Context(), tx, authorID, StonesPrimeval, float64(req.RewardStones)); err != nil {
 			httperr.Respond(c, httperr.Internal("Không thể phát thưởng nguyên thạch", err))
 			return
 		}

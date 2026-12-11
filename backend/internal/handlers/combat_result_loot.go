@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"math"
@@ -128,7 +129,7 @@ func applyCombatVictoryLoot(tx *sql.Tx, player *models.Player, activeCombat *mod
 						player.PrimevalStones += float64(give)
 						lootDetailLogs = append(lootDetailLogs, fmt.Sprintf("Bạn nhận được %d Nguyên Thạch.", give))
 					} else {
-						_, _ = tx.Exec("UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2", give, memberID)
+						_, _ = CreditStones(context.Background(), tx, memberID, StonesPrimeval, float64(give))
 						var uname string
 						_ = tx.QueryRow("SELECT username FROM players WHERE id = $1", memberID).Scan(&uname)
 						lootDetailLogs = append(lootDetailLogs, fmt.Sprintf("Đồng đội %s nhận được %d Nguyên Thạch.", uname, give))

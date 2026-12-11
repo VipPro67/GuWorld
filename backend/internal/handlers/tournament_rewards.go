@@ -191,14 +191,14 @@ func claimTournamentReward(c *gin.Context, spec tournamentRewardClaimSpec) {
 	}
 
 	if stones > 0 {
-		if _, err = tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, stones, authID); err != nil {
+		if _, err = CreditStones(c.Request.Context(), tx, authID, StonesPrimeval, float64(stones)); err != nil {
 			httperr.Respond(c, httperr.Internal("Failed to award stones", err))
 			return
 		}
 	}
 
 	if immortalStones > 0 {
-		if _, err = tx.Exec(`UPDATE players SET immortal_stones = immortal_stones + $1 WHERE id = $2`, immortalStones, authID); err != nil {
+		if _, err = CreditStones(c.Request.Context(), tx, authID, StonesImmortal, float64(immortalStones)); err != nil {
 			httperr.Respond(c, httperr.Internal("Failed to award immortal stones", err))
 			return
 		}

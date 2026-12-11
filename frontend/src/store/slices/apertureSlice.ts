@@ -1,6 +1,7 @@
 import type { StateCreator } from "zustand";
 import { authFetch } from "@/lib/auth";
 import { BACKEND_URL } from "@/lib/config";
+import { createAperturePort } from "@/store/slices/aperturePort";
 import { createManaSnapshotFromPlayer } from "@/store/useGameStore";
 import type {
   ImmortalAperture,
@@ -196,7 +197,20 @@ export interface ApertureSlice {
   depositAllHealthyGus: () => Promise<boolean>;
 }
 
-export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData, ApiResponseData, ApertureSlice> = (set, get) => ({
+export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData, ApiResponseData, ApertureSlice> = (set, get) => {
+  const port = createAperturePort({
+    fetch: authFetch,
+    backendUrl: BACKEND_URL,
+    hasToken: () => Boolean(get().token),
+    beginAction: (key) => get().beginAction(key),
+    endAction: (key) => get().endAction(key),
+    setError: (message) => set({ error: message }),
+    toast: (message, type) => get().addToast(message, type),
+    log: (message) => get().addLog(message),
+    applyInventory: (data) => get().applyInventoryFromResponse(data),
+  });
+
+  return {
   aperture: null,
   apertureAbsorption: null,
   landSpirit: null,
@@ -274,26 +288,13 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
   },
 
   startApertureAbsorption: async (apertureId) => {
-    if (!get().token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/absorption/${apertureId}/start`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Không thể bắt đầu hấp thụ Tiên Khiếu");
-      set({ apertureAbsorption: { in_progress: true, is_mine: true, finishes_at: data.finishes_at } });
-      get().addToast(data.message || "Nghi thức hấp thụ đã bắt đầu", "success");
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: `/api/immortal-aperture/absorption/${apertureId}/start`,
+      fallbackError: "Không thể bắt đầu hấp thụ Tiên Khiếu",
+      success: { toast: (data) => data.message || "Nghi thức hấp thụ đã bắt đầu" },
+      onSuccess: (data) =>
+        set({ apertureAbsorption: { in_progress: true, is_mine: true, finishes_at: data.finishes_at } }),
+    });
   },
 
   fetchLandSpirit: async (apertureId) => {
@@ -310,25 +311,16 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
   },
 
   fulfillLandSpirit: async (apertureId) => {
-    if (!get().token || !get().beginAction("aperture")) return false;
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/${apertureId}/land-spirit/fulfill`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Chưa thể thu phục Địa Linh");
-      set({ landSpirit: data.land_spirit ?? null });
-      get().addToast(data.message || "Thu phục Địa Linh thành công!", "success");
-      void get().refreshPlayerSummary();
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: `/api/immortal-aperture/${apertureId}/land-spirit/fulfill`,
+      fallbackError: "Chưa thể thu phục Địa Linh",
+      errorPolicy: "preserve",
+      success: { toast: (data) => data.message || "Thu phục Địa Linh thành công!" },
+      onSuccess: (data) => {
+        set({ landSpirit: data.land_spirit ?? null });
+        void get().refreshPlayerSummary();
+      },
+    });
   },
 
   fetchDaoMarks: async (forceRefresh = false) => {
@@ -401,31 +393,20 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
   },
 
   cleanseDaoMarks: async (path: string, marks: number) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/cleanse-dao-marks`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path, marks }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Thanh Đạo Tẩy Thể thất bại");
-      get().addToast(data.message || "Thanh Đạo Tẩy Thể thành công!", "success");
-      get().addLog(data.message || "Thanh Đạo Tẩy Thể thành công.");
-      get().applyInventoryFromResponse(data);
-      await get().fetchDaoMarks(true);
-      await get().fetchDaoNgan(true);
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: "/api/immortal-aperture/cleanse-dao-marks",
+      body: { path, marks },
+      fallbackError: "Thanh Đạo Tẩy Thể thất bại",
+      success: {
+        toast: (data) => data.message || "Thanh Đạo Tẩy Thể thành công!",
+        log: (data) => data.message || "Thanh Đạo Tẩy Thể thành công.",
+        inventory: true,
+      },
+      refresh: async () => {
+        await get().fetchDaoMarks(true);
+        await get().fetchDaoNgan(true);
+      },
+    });
   },
 
   fetchApertureNodes: async (forceRefresh = false) => {
@@ -463,34 +444,21 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
   },
 
   placeApertureNode: async (nodeType: string, x: number, y: number, path?: string, prodKey?: string, cells?: { x: number; y: number }[]) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/nodes`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ node_type: nodeType, x, y, path, prod_key: prodKey, cells }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Không thể xây dựng điểm tài nguyên");
-      }
-      get().addToast(data.message || "Xây dựng mỏ tài nguyên thành công!", "success");
-      get().addLog(data.message || "Đã đặt điểm tài nguyên mới.");
-      get().applyInventoryFromResponse(data);
-      await get().fetchApertureNodes(true);
-      await get().fetchGuInventory();
-      await get().fetchVariantHumans();
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: "/api/immortal-aperture/nodes",
+      body: { node_type: nodeType, x, y, path, prod_key: prodKey, cells },
+      fallbackError: "Không thể xây dựng điểm tài nguyên",
+      success: {
+        toast: (data) => data.message || "Xây dựng mỏ tài nguyên thành công!",
+        log: (data) => data.message || "Đã đặt điểm tài nguyên mới.",
+        inventory: true,
+      },
+      refresh: async () => {
+        await get().fetchApertureNodes(true);
+        await get().fetchGuInventory();
+        await get().fetchVariantHumans();
+      },
+    });
   },
 
   fetchAperturePoints: async (forceRefresh = false) => {
@@ -536,111 +504,56 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
   },
 
   collectAperturePoint: async (pointId: string) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/points/${pointId}/collect`, {
-        method: "POST",
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Không thể thu hoạch điểm tài nguyên");
-      }
-      get().addToast(data.message || "Thu hoạch thành công!", "success");
-      get().addLog(data.message || "Thu hoạch điểm tài nguyên thành công.");
-      get().applyInventoryFromResponse(data);
-      await get().fetchAperturePoints(true);
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: `/api/immortal-aperture/points/${pointId}/collect`,
+      fallbackError: "Không thể thu hoạch điểm tài nguyên",
+      success: {
+        toast: (data) => data.message || "Thu hoạch thành công!",
+        log: (data) => data.message || "Thu hoạch điểm tài nguyên thành công.",
+        inventory: true,
+      },
+      refresh: () => get().fetchAperturePoints(true),
+    });
   },
 
   collectAllAperturePoints: async () => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/points/collect-all`, {
-        method: "POST",
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Không thể thu hoạch điểm tài nguyên");
-      }
-      get().addToast(data.message || "Thu hoạch hàng loạt thành công!", "info");
-      get().addLog(data.message || "Thu hoạch hàng loạt điểm tài nguyên.");
-      get().applyInventoryFromResponse(data);
-      await get().fetchAperturePoints(true);
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: "/api/immortal-aperture/points/collect-all",
+      fallbackError: "Không thể thu hoạch điểm tài nguyên",
+      success: {
+        toast: (data) => data.message || "Thu hoạch hàng loạt thành công!",
+        toastType: "info",
+        log: (data) => data.message || "Thu hoạch hàng loạt điểm tài nguyên.",
+        inventory: true,
+      },
+      refresh: () => get().fetchAperturePoints(true),
+    });
   },
 
   revitalizeAperturePoint: async (pointId: string) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/points/${pointId}/revitalize`, {
-        method: "POST",
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Không thể bồi dưỡng điểm tài nguyên");
-      }
-      get().addToast(data.message || "Bồi dưỡng thành công!", "success");
-      get().addLog(data.message || "Đã bồi dưỡng điểm tài nguyên.");
-      get().applyInventoryFromResponse(data);
-      await get().fetchAperturePoints(true);
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: `/api/immortal-aperture/points/${pointId}/revitalize`,
+      fallbackError: "Không thể bồi dưỡng điểm tài nguyên",
+      success: {
+        toast: (data) => data.message || "Bồi dưỡng thành công!",
+        log: (data) => data.message || "Đã bồi dưỡng điểm tài nguyên.",
+        inventory: true,
+      },
+      refresh: () => get().fetchAperturePoints(true),
+    });
   },
 
   upgradeAperturePoint: async (pointId: string) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/points/${pointId}/upgrade`, {
-        method: "POST",
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Không thể nâng cấp điểm tài nguyên");
-      }
-      get().addToast(data.message || "Nâng cấp thành công!", "success");
-      get().addLog(data.message || "Đã nâng cấp điểm tài nguyên.");
-      get().applyInventoryFromResponse(data);
-      await get().fetchAperturePoints(true);
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: `/api/immortal-aperture/points/${pointId}/upgrade`,
+      fallbackError: "Không thể nâng cấp điểm tài nguyên",
+      success: {
+        toast: (data) => data.message || "Nâng cấp thành công!",
+        log: (data) => data.message || "Đã nâng cấp điểm tài nguyên.",
+        inventory: true,
+      },
+      refresh: () => get().fetchAperturePoints(true),
+    });
   },
 
   fetchPointWorkers: async (pointId: string) => {
@@ -704,59 +617,36 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
   },
 
   uninstallApertureNode: async (nodeId: string) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/nodes/${nodeId}/uninstall`, {
-        method: "POST",
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Không thể tháo dỡ mỏ tài nguyên");
-      }
-      get().addToast(data.message || "Tháo dỡ thành công!", "success");
-      get().addLog(data.message || "Đã tháo dỡ mỏ tài nguyên.");
-      get().applyInventoryFromResponse(data);
-      await get().fetchApertureNodes(true);
-      await get().fetchVariantHumans();
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: `/api/immortal-aperture/nodes/${nodeId}/uninstall`,
+      fallbackError: "Không thể tháo dỡ mỏ tài nguyên",
+      success: {
+        toast: (data) => data.message || "Tháo dỡ thành công!",
+        log: (data) => data.message || "Đã tháo dỡ mỏ tài nguyên.",
+        inventory: true,
+      },
+      refresh: async () => {
+        await get().fetchApertureNodes(true);
+        await get().fetchVariantHumans();
+      },
+    });
   },
 
   deleteApertureNode: async (nodeId: string) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/nodes/${nodeId}`, {
-        method: "DELETE",
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Không thể san phẳng mỏ tài nguyên");
-      }
-      get().addToast(data.message || "San phẳng thành công!", "success");
-      get().addLog(data.message || "Đã san phẳng mỏ tài nguyên.");
-      get().applyInventoryFromResponse(data);
-      await get().fetchApertureNodes(true);
-      await get().fetchVariantHumans();
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: `/api/immortal-aperture/nodes/${nodeId}`,
+      method: "DELETE",
+      fallbackError: "Không thể san phẳng mỏ tài nguyên",
+      success: {
+        toast: (data) => data.message || "San phẳng thành công!",
+        log: (data) => data.message || "Đã san phẳng mỏ tài nguyên.",
+        inventory: true,
+      },
+      refresh: async () => {
+        await get().fetchApertureNodes(true);
+        await get().fetchVariantHumans();
+      },
+    });
   },
 
   fetchVariantHumans: async () => {
@@ -797,151 +687,76 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
   },
 
   resolveVariantEvent: async (eventId: string, mode: "PACIFY" | "SUPPRESS") => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/events/${eventId}/resolve`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode }),
-      });
-      const data = await response.json();
-      if (response.ok) {
-        get().addToast(data.message || "Đã xử lý sự kiện", "success");
-        await Promise.all([get().fetchVariantEvents(), get().fetchVariantHumans(true), get().fetchAperture(true)]);
-        return true;
-      }
-      get().addToast(data.error || "Không thể xử lý sự kiện", "error");
-      return false;
-    } catch {
-      get().addToast("Lỗi hệ thống", "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: `/api/immortal-aperture/events/${eventId}/resolve`,
+      body: { mode },
+      fallbackError: "Không thể xử lý sự kiện",
+      errorPolicy: "preserve",
+      networkError: "Lỗi hệ thống",
+      success: { toast: (data) => data.message || "Đã xử lý sự kiện" },
+      refresh: () =>
+        Promise.all([get().fetchVariantEvents(), get().fetchVariantHumans(true), get().fetchAperture(true)]),
+    });
   },
 
   recruitVariantHumans: async (race: string, count: number) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/variant-humans/recruit`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ race, count }),
-      });
-      const data = await response.json();
-      if (response.ok) {
-        get().addToast(data.message || "Chiêu mộ thành công", "success");
-        await Promise.all([get().fetchVariantHumans(true), get().fetchPlayer(true)]);
-        return true;
-      }
-      get().addToast(data.error || "Không thể chiêu mộ", "error");
-      return false;
-    } catch {
-      get().addToast("Lỗi hệ thống", "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: "/api/immortal-aperture/variant-humans/recruit",
+      body: { race, count },
+      fallbackError: "Không thể chiêu mộ",
+      errorPolicy: "preserve",
+      networkError: "Lỗi hệ thống",
+      success: { toast: (data) => data.message || "Chiêu mộ thành công" },
+      refresh: () => Promise.all([get().fetchVariantHumans(true), get().fetchPlayer(true)]),
+    });
   },
 
   feedVariantHumans: async (race: string, quantity: number, itemId = "food_essence_rank1") => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/variant-humans/feed`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ race, quantity, item_id: itemId }),
-      });
-      const data = await response.json();
-      if (response.ok) {
-        get().addToast(data.message || "Nạp lương thực thành công", "success");
-        await Promise.all([get().fetchVariantHumans(true), get().fetchPlayer(true)]);
-        return true;
-      }
-      get().addToast(data.error || "Không thể nạp lương thực", "error");
-      return false;
-    } catch {
-      get().addToast("Lỗi hệ thống", "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: "/api/immortal-aperture/variant-humans/feed",
+      body: { race, quantity, item_id: itemId },
+      fallbackError: "Không thể nạp lương thực",
+      errorPolicy: "preserve",
+      networkError: "Lỗi hệ thống",
+      success: { toast: (data) => data.message || "Nạp lương thực thành công" },
+      refresh: () => Promise.all([get().fetchVariantHumans(true), get().fetchPlayer(true)]),
+    });
   },
 
   toggleEssenceRelief: async (race: string, enabled: boolean) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/variant-humans/relief`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ race, enabled }),
-      });
-      const data = await response.json();
-      if (response.ok) {
-        get().addToast(`Đã ${enabled ? "bật" : "tắt"} cứu trợ Tiên Nguyên cho ${race}`, "success");
-        await get().fetchVariantHumans(true);
-        return true;
-      }
-      get().addToast(data.error || "Không thể cập nhật cứu trợ", "error");
-      return false;
-    } catch {
-      get().addToast("Lỗi hệ thống", "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: "/api/immortal-aperture/variant-humans/relief",
+      body: { race, enabled },
+      fallbackError: "Không thể cập nhật cứu trợ",
+      errorPolicy: "preserve",
+      networkError: "Lỗi hệ thống",
+      success: { toast: `Đã ${enabled ? "bật" : "tắt"} cứu trợ Tiên Nguyên cho ${race}` },
+      refresh: () => get().fetchVariantHumans(true),
+    });
   },
 
   ascendVariantNPC: async (npcId: string) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/npcs/${npcId}/ascend`, {
-        method: "POST",
-      });
-      const data = await response.json();
-      if (response.ok) {
-        get().addToast(data.message || "Hộ pháp Thăng Tiên thành công!", "success");
-        await Promise.all([get().fetchNPCs(), get().fetchVariantHumans(true), get().fetchAperture(true)]);
-        return true;
-      }
-      get().addToast(data.error || "Không thể thăng tiên", "error");
-      return false;
-    } catch {
-      get().addToast("Lỗi hệ thống", "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: `/api/immortal-aperture/npcs/${npcId}/ascend`,
+      fallbackError: "Không thể thăng tiên",
+      errorPolicy: "preserve",
+      networkError: "Lỗi hệ thống",
+      success: { toast: (data) => data.message || "Hộ pháp Thăng Tiên thành công!" },
+      refresh: () =>
+        Promise.all([get().fetchNPCs(), get().fetchVariantHumans(true), get().fetchAperture(true)]),
+    });
   },
 
   toggleNPCDefense: async (npcId: string, stationed: boolean) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/npcs/${npcId}/defense`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stationed }),
-      });
-      const data = await response.json();
-      if (response.ok) {
-        get().addToast(stationed ? "Đã điều động bảo vệ Tiên Khiếu" : "Đã rút khỏi vị trí phòng thủ", "success");
-        await get().fetchNPCs();
-        return true;
-      }
-      get().addToast(data.error || "Không thể cập nhật phòng thủ", "error");
-      return false;
-    } catch {
-      get().addToast("Lỗi hệ thống", "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: `/api/immortal-aperture/npcs/${npcId}/defense`,
+      body: { stationed },
+      fallbackError: "Không thể cập nhật phòng thủ",
+      errorPolicy: "preserve",
+      networkError: "Lỗi hệ thống",
+      success: { toast: stationed ? "Đã điều động bảo vệ Tiên Khiếu" : "Đã rút khỏi vị trí phòng thủ" },
+      refresh: () => get().fetchNPCs(),
+    });
   },
 
   // --- Refinement Queue ---
@@ -960,51 +775,32 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
   },
 
   createRefinementJob: async (recipeId: string, mode: string, targetQuantity: number) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/refinement-queue`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ recipe_id: recipeId, mode, target_quantity: targetQuantity }),
-      });
-      if (response.ok) {
-        get().addToast("Tạo lệnh luyện cổ thành công", "success");
+    return port.run({
+      path: "/api/immortal-aperture/refinement-queue",
+      body: { recipe_id: recipeId, mode, target_quantity: targetQuantity },
+      fallbackError: "Lỗi tạo lệnh",
+      errorPolicy: "toast-only",
+      networkError: "Lỗi hệ thống",
+      success: { toast: "Tạo lệnh luyện cổ thành công" },
+      refresh: () => {
         get().fetchRefinementQueue();
-        return true;
-      }
-      const data = await response.json();
-      get().addToast(data.error || "Lỗi tạo lệnh", "error");
-      return false;
-    } catch {
-      get().addToast("Lỗi hệ thống", "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+      },
+    });
   },
 
   deleteRefinementJob: async (jobId: string) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/refinement-queue/${jobId}`, {
-        method: "DELETE",
-      });
-      if (response.ok) {
-        get().addToast("Đã xóa lệnh luyện cổ", "success");
+    return port.run({
+      path: `/api/immortal-aperture/refinement-queue/${jobId}`,
+      method: "DELETE",
+      fallbackError: "Lỗi xóa lệnh",
+      errorPolicy: "toast-only",
+      networkError: "Lỗi hệ thống",
+      silentResponseFailure: true,
+      success: { toast: "Đã xóa lệnh luyện cổ" },
+      refresh: () => {
         get().fetchRefinementQueue();
-        return true;
-      }
-      return false;
-    } catch {
-      get().addToast("Lỗi hệ thống", "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+      },
+    });
   },
 
   // --- Settlements ---
@@ -1023,56 +819,32 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
   },
 
   buildSettlement: async (race: string, name?: string, settlementType?: string) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/settlements`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ race, name, settlement_type: settlementType }),
-      });
-      const res = await response.json();
-      if (response.ok) {
-        get().addToast(res.message || "Xây dựng cơ sở định cư thành công!", "success");
+    return port.run({
+      path: "/api/immortal-aperture/settlements",
+      body: { race, name, settlement_type: settlementType },
+      fallbackError: "Lỗi tạo thành trì",
+      errorPolicy: "toast-only",
+      networkError: "Lỗi hệ thống",
+      success: { toast: (data) => data.message || "Xây dựng cơ sở định cư thành công!" },
+      refresh: () => {
         get().fetchSettlements();
         get().fetchVariantHumans();
-        return true;
-      }
-      get().addToast(res.error || "Lỗi tạo thành trì", "error");
-      return false;
-    } catch {
-      get().addToast("Lỗi hệ thống", "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+      },
+    });
   },
 
   upgradeSettlement: async (settlementId: string, data: { name?: string; population_capacity?: number; housing?: number; food_storage?: number }) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/settlements/${settlementId}/upgrade`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-      if (response.ok) {
-        get().addToast("Cập nhật settlement thành công", "success");
+    return port.run({
+      path: `/api/immortal-aperture/settlements/${settlementId}/upgrade`,
+      body: data,
+      fallbackError: "Lỗi cập nhật",
+      errorPolicy: "toast-only",
+      networkError: "Lỗi hệ thống",
+      success: { toast: "Cập nhật settlement thành công" },
+      refresh: () => {
         get().fetchSettlements();
-        return true;
-      }
-      const res = await response.json();
-      get().addToast(res.error || "Lỗi cập nhật", "error");
-      return false;
-    } catch {
-      get().addToast("Lỗi hệ thống", "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+      },
+    });
   },
 
   // --- Variant NPCs ---
@@ -1091,27 +863,18 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
   },
 
   assignNPCRole: async (npcId: string, role: string) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/npcs/${npcId}/role`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role }),
-      });
-      if (response.ok) {
-        get().addToast("Phân công vai trò thành công", "success");
+    return port.run({
+      path: `/api/immortal-aperture/npcs/${npcId}/role`,
+      body: { role },
+      fallbackError: "Không thể phân công vai trò",
+      errorPolicy: "toast-only",
+      networkError: "Lỗi hệ thống",
+      silentResponseFailure: true,
+      success: { toast: "Phân công vai trò thành công" },
+      refresh: () => {
         get().fetchNPCs();
-        return true;
-      }
-      return false;
-    } catch {
-      get().addToast("Lỗi hệ thống", "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+      },
+    });
   },
 
   setNPCFormation: async (npcId, slot) => {
@@ -1141,192 +904,107 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
   },
 
   dismissNPC: async (npcId: string) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/npcs/${npcId}`, {
-        method: "DELETE",
-      });
-      if (response.ok) {
-        get().addToast("Đã sa thải NPC", "success");
+    return port.run({
+      path: `/api/immortal-aperture/npcs/${npcId}`,
+      method: "DELETE",
+      fallbackError: "Không thể sa thải NPC",
+      errorPolicy: "toast-only",
+      networkError: "Lỗi hệ thống",
+      silentResponseFailure: true,
+      success: { toast: "Đã sa thải NPC" },
+      refresh: () => {
         get().fetchNPCs();
-        return true;
-      }
-      return false;
-    } catch {
-      get().addToast("Lỗi hệ thống", "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+      },
+    });
   },
 
   setApertureTimeRate: async (rate: number) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/time-rate`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ time_rate: rate }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Không thể điều chỉnh dòng thời gian");
-      }
-      get().addToast(data.message || "Điều chỉnh dòng thời gian thành công!", "success");
-      get().addLog(data.message || "Đã điều chỉnh dòng thời gian Tiên Khiếu.");
-      await get().fetchAperture();
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: "/api/immortal-aperture/time-rate",
+      body: { time_rate: rate },
+      fallbackError: "Không thể điều chỉnh dòng thời gian",
+      success: {
+        toast: (data) => data.message || "Điều chỉnh dòng thời gian thành công!",
+        log: (data) => data.message || "Đã điều chỉnh dòng thời gian Tiên Khiếu.",
+      },
+      refresh: () => get().fetchAperture(),
+    });
   },
 
   setApertureLabor: async (race: string, intensity: string) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/labor`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ race, labor_intensity: intensity }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Không thể điều chỉnh cường độ lao động");
-      }
-      get().addToast(data.message || "Điều chỉnh cường độ lao động thành công!", "success");
-      get().addLog(data.message || "Đã điều chỉnh cường độ lao động của dị nhân.");
-      await get().fetchVariantHumans();
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: "/api/immortal-aperture/labor",
+      body: { race, labor_intensity: intensity },
+      fallbackError: "Không thể điều chỉnh cường độ lao động",
+      success: {
+        toast: (data) => data.message || "Điều chỉnh cường độ lao động thành công!",
+        log: (data) => data.message || "Đã điều chỉnh cường độ lao động của dị nhân.",
+      },
+      refresh: () => get().fetchVariantHumans(),
+    });
   },
 
   repairApertureNode: async (nodeId: string) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/nodes/${nodeId}/repair`, {
-        method: "POST",
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Không thể sửa chữa điểm tài nguyên");
-      }
-      get().addToast(data.message || "Sửa chữa thành công!", "success");
-      get().addLog(data.message || "Đã sửa chữa điểm tài nguyên.");
-      get().applyInventoryFromResponse(data);
-      await get().fetchApertureNodes(true);
-      await get().fetchVariantHumans();
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: `/api/immortal-aperture/nodes/${nodeId}/repair`,
+      fallbackError: "Không thể sửa chữa điểm tài nguyên",
+      success: {
+        toast: (data) => data.message || "Sửa chữa thành công!",
+        log: (data) => data.message || "Đã sửa chữa điểm tài nguyên.",
+        inventory: true,
+      },
+      refresh: async () => {
+        await get().fetchApertureNodes(true);
+        await get().fetchVariantHumans();
+      },
+    });
   },
 
   repairAllApertureNodes: async () => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/nodes/repair-all`, {
-        method: "POST",
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Không thể sửa chữa công trình");
-      }
-      get().addToast(data.message || "Sửa chữa hàng loạt thành công!", "success");
-      get().addLog(data.message || "Đã sửa chữa hàng loạt công trình.");
-      get().applyInventoryFromResponse(data);
-      await get().fetchApertureNodes(true);
-      await get().fetchVariantHumans();
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: "/api/immortal-aperture/nodes/repair-all",
+      fallbackError: "Không thể sửa chữa công trình",
+      success: {
+        toast: (data) => data.message || "Sửa chữa hàng loạt thành công!",
+        log: (data) => data.message || "Đã sửa chữa hàng loạt công trình.",
+        inventory: true,
+      },
+      refresh: async () => {
+        await get().fetchApertureNodes(true);
+        await get().fetchVariantHumans();
+      },
+    });
   },
 
   upgradeApertureNode: async (nodeId: string) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/nodes/${nodeId}/upgrade`, {
-        method: "POST",
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Không thể nâng cấp công trình");
-      }
-      get().addToast(data.message || "Nâng cấp thành công!", "success");
-      get().addLog(data.message || "Đã nâng cấp công trình.");
-      get().applyInventoryFromResponse(data);
-      await get().fetchApertureNodes(true);
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: `/api/immortal-aperture/nodes/${nodeId}/upgrade`,
+      fallbackError: "Không thể nâng cấp công trình",
+      success: {
+        toast: (data) => data.message || "Nâng cấp thành công!",
+        log: (data) => data.message || "Đã nâng cấp công trình.",
+        inventory: true,
+      },
+      refresh: () => get().fetchApertureNodes(true),
+    });
   },
 
   manageApertureNodesBatch: async (action: "repair" | "upgrade" | "delete", nodeIds: string[]) => {
-    const { token } = get();
-    if (!token || !nodeIds.length || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/nodes/batch`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, node_ids: nodeIds }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Không thể thao tác các node đã chọn");
-      get().addToast(data.message || "Đã thao tác các node đã chọn.", "success");
-      get().addLog(data.message || "Đã thao tác hàng loạt node Tiên Khiếu.");
-      get().applyInventoryFromResponse(data);
-      await get().fetchApertureNodes(true);
-      await get().fetchVariantHumans();
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: "/api/immortal-aperture/nodes/batch",
+      body: { action, node_ids: nodeIds },
+      guard: () => nodeIds.length > 0,
+      fallbackError: "Không thể thao tác các node đã chọn",
+      success: {
+        toast: (data) => data.message || "Đã thao tác các node đã chọn.",
+        log: (data) => data.message || "Đã thao tác hàng loạt node Tiên Khiếu.",
+        inventory: true,
+      },
+      refresh: async () => {
+        await get().fetchApertureNodes(true);
+        await get().fetchVariantHumans();
+      },
+    });
   },
 
   fetchActiveTribulation: async (forceRefresh = false) => {
@@ -1377,241 +1055,153 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
   },
 
   engageTribulation: async (eventId: string) => {
-    const { token, player } = get();
-    if (!token || !player || !get().beginAction("aperture")) return false;
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/tribulations/${eventId}/engage`, { method: "POST" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Xuất trận nghênh chiến thất bại.");
-      get().setPlayerFromServer(data.player || data);
-      if (!get().player?.active_combat) await get().fetchPlayerStatus(player.id, true);
-      get().addLog(data.message || "Đã bắt đầu chiến đấu tai kiếp.");
-      return true;
-    } catch (caught) {
-      const message = caught instanceof Error ? caught.message : "Xuất trận nghênh chiến thất bại.";
-      set({ error: message }); get().addToast(message, "error"); return false;
-    } finally { get().endAction("aperture"); }
+    const { player } = get();
+    return port.run({
+      path: `/api/tribulations/${eventId}/engage`,
+      guard: () => Boolean(player),
+      fallbackError: "Xuất trận nghênh chiến thất bại.",
+      success: { log: (data) => data.message || "Đã bắt đầu chiến đấu tai kiếp." },
+      onSuccess: (data) => get().setPlayerFromServer(data.player || data),
+      refresh: async () => {
+        if (!get().player?.active_combat) await get().fetchPlayerStatus(player.id, true);
+      },
+    });
   },
 
   startTribulationStage: async (eventId: string) => {
-    const { token, player } = get();
-    if (!token || !player || !get().beginAction("aperture")) return false;
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/tribulations/${eventId}/start`, { method: "POST" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Xuất trận nghênh kiếp thất bại.");
-      get().addToast(data.message || "Đã xuất trận nghênh chiến!", "success");
-      await get().fetchActiveTribulation(true);
-      return true;
-    } catch (caught) {
-      const msg = caught instanceof Error ? caught.message : "Xuất trận nghênh kiếp thất bại.";
-      get().addToast(msg, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    const { player } = get();
+    return port.run({
+      path: `/api/tribulations/${eventId}/start`,
+      guard: () => Boolean(player),
+      fallbackError: "Xuất trận nghênh kiếp thất bại.",
+      errorPolicy: "preserve",
+      success: { toast: (data) => data.message || "Đã xuất trận nghênh chiến!" },
+      refresh: () => get().fetchActiveTribulation(true),
+    });
   },
 
   mitigateHazard: async (eventId: string, x: number, y: number) => {
-    const { token, player } = get();
-    if (!token || !player || !get().beginAction("aperture")) return false;
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/tribulations/${eventId}/mitigate-hazard`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ x, y }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Hóa giải hiểm họa thất bại.");
-      get().addToast(data.message || "Đã hóa giải thành công!", "success");
-      await get().fetchActiveTribulation(true);
-      return true;
-    } catch (caught) {
-      const msg = caught instanceof Error ? caught.message : "Hóa giải hiểm họa thất bại.";
-      get().addToast(msg, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    const { player } = get();
+    return port.run({
+      path: `/api/tribulations/${eventId}/mitigate-hazard`,
+      body: { x, y },
+      guard: () => Boolean(player),
+      fallbackError: "Hóa giải hiểm họa thất bại.",
+      errorPolicy: "preserve",
+      success: { toast: (data) => data.message || "Đã hóa giải thành công!" },
+      refresh: () => get().fetchActiveTribulation(true),
+    });
   },
 
   captureBeast: async (eventId: string, enemyId: string) => {
-    const { token, player } = get();
-    if (!token || !player || !get().beginAction("aperture")) return false;
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/tribulations/${eventId}/capture-beast`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enemy_id: enemyId }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Thu phục quái thú thất bại.");
-      get().addToast(data.message || "Đã thu phục quái thú!", "success");
-      await get().fetchActiveTribulation(true);
-      return true;
-    } catch (caught) {
-      const msg = caught instanceof Error ? caught.message : "Thu phục quái thú thất bại.";
-      get().addToast(msg, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    const { player } = get();
+    return port.run({
+      path: `/api/tribulations/${eventId}/capture-beast`,
+      body: { enemy_id: enemyId },
+      guard: () => Boolean(player),
+      fallbackError: "Thu phục quái thú thất bại.",
+      errorPolicy: "preserve",
+      success: { toast: (data) => data.message || "Đã thu phục quái thú!" },
+      refresh: () => get().fetchActiveTribulation(true),
+    });
   },
 
   claimTribulationSpoil: async (eventId: string, spoilId: string) => {
-    const { token, player } = get();
-    if (!token || !player || !get().beginAction("aperture")) return false;
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/tribulations/${eventId}/claim-spoil`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ spoil_id: spoilId }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Thu hoạch kiếp tài thất bại.");
-      get().addToast(data.message || "Đã thu hoạch kiếp tài!", "success");
-      await get().fetchActiveTribulation(true);
-      return true;
-    } catch (caught) {
-      const msg = caught instanceof Error ? caught.message : "Thu hoạch kiếp tài thất bại.";
-      get().addToast(msg, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    const { player } = get();
+    return port.run({
+      path: `/api/tribulations/${eventId}/claim-spoil`,
+      body: { spoil_id: spoilId },
+      guard: () => Boolean(player),
+      fallbackError: "Thu hoạch kiếp tài thất bại.",
+      errorPolicy: "preserve",
+      success: { toast: (data) => data.message || "Đã thu hoạch kiếp tài!" },
+      refresh: () => get().fetchActiveTribulation(true),
+    });
   },
 
   claimAllTribulationSpoils: async (eventId: string) => {
-    const { token, player } = get();
-    if (!token || !player || !get().beginAction("aperture")) return false;
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/tribulations/${eventId}/claim-all-spoils`, {
-        method: "POST",
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Thu gom kiếp tài thất bại.");
-      get().addToast(data.message || "Đã phái dị nhân thu gom toàn bộ!", "success");
-      await get().fetchActiveTribulation(true);
-      return true;
-    } catch (caught) {
-      const msg = caught instanceof Error ? caught.message : "Thu gom kiếp tài thất bại.";
-      get().addToast(msg, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    const { player } = get();
+    return port.run({
+      path: `/api/tribulations/${eventId}/claim-all-spoils`,
+      guard: () => Boolean(player),
+      fallbackError: "Thu gom kiếp tài thất bại.",
+      errorPolicy: "preserve",
+      success: { toast: (data) => data.message || "Đã phái dị nhân thu gom toàn bộ!" },
+      refresh: () => get().fetchActiveTribulation(true),
+    });
   },
 
   cleanseSoil: async (x: number, y: number) => {
-    const { token, player } = get();
-    if (!token || !player || !get().beginAction("aperture")) return false;
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/soil/cleanse`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ x, y }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Thanh tẩy ô đất thất bại.");
-      get().addToast(data.message || "Đã thanh tẩy ô đất!", "success");
-      await get().fetchActiveTribulation(true);
-      await get().fetchAperture(true);
-      return true;
-    } catch (caught) {
-      const msg = caught instanceof Error ? caught.message : "Thanh tẩy ô đất thất bại.";
-      get().addToast(msg, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    const { player } = get();
+    return port.run({
+      path: "/api/immortal-aperture/soil/cleanse",
+      body: { x, y },
+      guard: () => Boolean(player),
+      fallbackError: "Thanh tẩy ô đất thất bại.",
+      errorPolicy: "preserve",
+      success: { toast: (data) => data.message || "Đã thanh tẩy ô đất!" },
+      refresh: async () => {
+        await get().fetchActiveTribulation(true);
+        await get().fetchAperture(true);
+      },
+    });
   },
 
   pivotSoil: async (x: number, y: number) => {
-    const { token, player } = get();
-    if (!token || !player || !get().beginAction("aperture")) return false;
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/soil/pivot`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ x, y }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Biến nguy thành cơ thất bại.");
-      get().addToast(data.message || "Đã mở mỏ tài nguyên mới!", "success");
-      await get().fetchActiveTribulation(true);
-      await get().fetchAperture(true);
-      await get().fetchAperturePoints(true);
-      return true;
-    } catch (caught) {
-      const msg = caught instanceof Error ? caught.message : "Biến nguy thành cơ thất bại.";
-      get().addToast(msg, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    const { player } = get();
+    return port.run({
+      path: "/api/immortal-aperture/soil/pivot",
+      body: { x, y },
+      guard: () => Boolean(player),
+      fallbackError: "Biến nguy thành cơ thất bại.",
+      errorPolicy: "preserve",
+      success: { toast: (data) => data.message || "Đã mở mỏ tài nguyên mới!" },
+      refresh: async () => {
+        await get().fetchActiveTribulation(true);
+        await get().fetchAperture(true);
+        await get().fetchAperturePoints(true);
+      },
+    });
   },
 
   finalizeTribulationAftermath: async (eventId: string) => {
-    const { token, player } = get();
-    if (!token || !player || !get().beginAction("aperture")) return false;
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/tribulations/${eventId}/finalize-aftermath`, {
-        method: "POST",
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Kết toán hoàn tất thất bại.");
-      get().addToast(data.message || "Đã hoàn tất kết toán độ kiếp!", "success");
-      await get().fetchActiveTribulation(true);
-      await get().fetchAperture(true);
-      await get().fetchDaoMarks(true);
-      return true;
-    } catch (caught) {
-      const msg = caught instanceof Error ? caught.message : "Kết toán hoàn tất thất bại.";
-      get().addToast(msg, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    const { player } = get();
+    return port.run({
+      path: `/api/tribulations/${eventId}/finalize-aftermath`,
+      guard: () => Boolean(player),
+      fallbackError: "Kết toán hoàn tất thất bại.",
+      errorPolicy: "preserve",
+      success: { toast: (data) => data.message || "Đã hoàn tất kết toán độ kiếp!" },
+      refresh: async () => {
+        await get().fetchActiveTribulation(true);
+        await get().fetchAperture(true);
+        await get().fetchDaoMarks(true);
+      },
+    });
   },
 
   useGutsGu: async () => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/soul/use-guts`, { method: "POST" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Sử dụng Cổ trùng Can Đảm thất bại.");
-      get().applyInventoryFromResponse(data);
-      get().addToast(data.message || "Tráng hồn thành công!", "success");
-      get().addLog(data.message || "Đã sử dụng 1x Can Đảm Cổ để tráng đại linh hồn.");
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally { get().endAction("aperture"); }
+    return port.run({
+      path: "/api/soul/use-guts",
+      fallbackError: "Sử dụng Cổ trùng Can Đảm thất bại.",
+      success: {
+        toast: (data) => data.message || "Tráng hồn thành công!",
+        log: (data) => data.message || "Đã sử dụng 1x Can Đảm Cổ để tráng đại linh hồn.",
+        inventory: true,
+      },
+    });
   },
 
   refineSoul: async () => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/soul/refine`, { method: "POST" });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Luyện hồn thất bại.");
-      get().applyInventoryFromResponse(data);
-      get().addToast(data.message || "Luyện hồn thành công!", "success");
-      get().addLog(data.message || "Đã luyện hồn tại Lạc Phách Cốc, nén ép linh hồn ngưng thực.");
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally { get().endAction("aperture"); }
+    return port.run({
+      path: "/api/soul/refine",
+      fallbackError: "Luyện hồn thất bại.",
+      success: {
+        toast: (data) => data.message || "Luyện hồn thành công!",
+        log: (data) => data.message || "Đã luyện hồn tại Lạc Phách Cốc, nén ép linh hồn ngưng thực.",
+        inventory: true,
+      },
+    });
   },
 
   fetchPortal: async () => {
@@ -1629,45 +1219,26 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
   },
 
   managePortal: async (name: string, accessPolicy: string) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/portal`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, access_policy: accessPolicy }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Cập nhật Môn Hộ thất bại");
-      get().addToast(data.message || "Cập nhật Môn Hộ thành công!", "success");
-      await get().fetchPortal();
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: "/api/immortal-aperture/portal",
+      body: { name, access_policy: accessPolicy },
+      fallbackError: "Cập nhật Môn Hộ thất bại",
+      success: { toast: (data) => data.message || "Cập nhật Môn Hộ thành công!" },
+      refresh: () => get().fetchPortal(),
+    });
   },
 
   anchorAperture: async (portalName = "Môn Hộ Tiên Khiếu", accessPolicy = "OPEN") => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/anchor`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ portal_name: portalName, access_policy: accessPolicy }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Hạ Khiếu thất bại");
-      get().addToast(data.message || "Hạ Khiếu thành công!", "success");
-      get().addLog(data.message || "Đã hạ khiếu tiếp dẫn địa khí.");
-      if (get().player) {
+    return port.run({
+      path: "/api/immortal-aperture/anchor",
+      body: { portal_name: portalName, access_policy: accessPolicy },
+      fallbackError: "Hạ Khiếu thất bại",
+      success: {
+        toast: (data) => data.message || "Hạ Khiếu thành công!",
+        log: (data) => data.message || "Đã hạ khiếu tiếp dẫn địa khí.",
+      },
+      onSuccess: (data) => {
+        if (!get().player) return;
         get().setPlayerFromServer({
           current_region: data.aperture_region,
           world_zone_id: data.aperture_region,
@@ -1678,69 +1249,50 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
         });
         get().setView("aperture");
         get().requestWorldReconnect();
-      }
-      await get().fetchAperture(true);
-      await get().fetchPortal();
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+      },
+      refresh: async () => {
+        await get().fetchAperture(true);
+        await get().fetchPortal();
+      },
+    });
   },
 
   unanchorAperture: async () => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/unanchor`, {
-        method: "POST",
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Thu Khiếu thất bại");
-      get().addToast(data.message || "Thu Khiếu thành công!", "success");
-      get().addLog(data.message || "Đã thu hồi Tiên Khiếu vào nhục thân.");
-      if (get().player) {
-        get().setPlayerFromServer({
-          current_region: data.current_region,
-          world_zone_id: data.current_region,
-          world_instance_id: "",
-          map_instance_id: null,
-          x: data.x,
-          y: data.y,
-        });
-        get().requestWorldReconnect();
-      }
-      set({ portal: null, guests: [] });
-      await get().fetchAperture(true);
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: "/api/immortal-aperture/unanchor",
+      fallbackError: "Thu Khiếu thất bại",
+      success: {
+        toast: (data) => data.message || "Thu Khiếu thành công!",
+        log: (data) => data.message || "Đã thu hồi Tiên Khiếu vào nhục thân.",
+      },
+      onSuccess: (data) => {
+        if (get().player) {
+          get().setPlayerFromServer({
+            current_region: data.current_region,
+            world_zone_id: data.current_region,
+            world_instance_id: "",
+            map_instance_id: null,
+            x: data.x,
+            y: data.y,
+          });
+          get().requestWorldReconnect();
+        }
+        set({ portal: null, guests: [] });
+      },
+      refresh: () => get().fetchAperture(true),
+    });
   },
 
   enterPortal: async (portalId: string) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/portals/${portalId}/enter`, {
-        method: "POST",
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Tiến vào Môn Hộ thất bại");
-      get().addToast(data.message || "Đã bước vào Tiên Khiếu!", "success");
-      get().addLog(data.message || "Đã bước qua Môn Hộ.");
-      if (get().player) {
+    return port.run({
+      path: `/api/immortal-aperture/portals/${portalId}/enter`,
+      fallbackError: "Tiến vào Môn Hộ thất bại",
+      success: {
+        toast: (data) => data.message || "Đã bước vào Tiên Khiếu!",
+        log: (data) => data.message || "Đã bước qua Môn Hộ.",
+      },
+      onSuccess: (data) => {
+        if (!get().player) return;
         get().setPlayerFromServer({
           current_region: data.aperture_region,
           world_zone_id: data.aperture_region,
@@ -1750,20 +1302,12 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
           y: data.y || 10,
         });
         get().requestWorldReconnect();
-      }
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+      },
+    });
   },
 
   leaveAperture: async () => {
-    const { token, aperture, player } = get();
+    const { aperture, player } = get();
     const isOwnerInside = Boolean(
       aperture?.player_id === player?.id && aperture?.is_placed &&
       player?.current_region === "aperture_interior" && player.map_instance_id === aperture.id
@@ -1771,17 +1315,16 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
     if (isOwnerInside) {
       return get().unanchorAperture();
     }
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/leave`, {
-        method: "POST",
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Rời khỏi Tiên Khiếu thất bại");
-      get().addToast(data.message || "Đã rời Tiên Khiếu trở lại thế giới!", "info");
-      get().addLog(data.message || "Đã bước qua Môn Hộ ra thế giới thực.");
-      if (get().player) {
+    return port.run({
+      path: "/api/immortal-aperture/leave",
+      fallbackError: "Rời khỏi Tiên Khiếu thất bại",
+      success: {
+        toast: (data) => data.message || "Đã rời Tiên Khiếu trở lại thế giới!",
+        toastType: "info",
+        log: (data) => data.message || "Đã bước qua Môn Hộ ra thế giới thực.",
+      },
+      onSuccess: (data) => {
+        if (!get().player) return;
         get().setPlayerFromServer({
           current_region: data.current_region,
           world_zone_id: data.current_region,
@@ -1791,16 +1334,8 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
           y: data.y,
         });
         get().requestWorldReconnect();
-      }
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+      },
+    });
   },
 
   fetchGuests: async () => {
@@ -1818,75 +1353,31 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
   },
 
   setGuestRole: async (guestId: string, role: string) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/guests/${guestId}/role`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Phân quyền thất bại");
-      get().addToast(data.message || "Đã cập nhật quyền hạn!", "success");
-      await get().fetchGuests();
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: `/api/immortal-aperture/guests/${guestId}/role`,
+      body: { role },
+      fallbackError: "Phân quyền thất bại",
+      success: { toast: (data) => data.message || "Đã cập nhật quyền hạn!" },
+      refresh: () => get().fetchGuests(),
+    });
   },
 
   evictGuest: async (guestId: string) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/guests/${guestId}/evict`, {
-        method: "POST",
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Trục xuất thất bại");
-      get().addToast(data.message || "Đã trục xuất thành công!", "success");
-      await get().fetchGuests();
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: `/api/immortal-aperture/guests/${guestId}/evict`,
+      fallbackError: "Trục xuất thất bại",
+      success: { toast: (data) => data.message || "Đã trục xuất thành công!" },
+      refresh: () => get().fetchGuests(),
+    });
   },
 
   signAllianceContract: async (guestId: string, tier = "MAJOR") => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/guests/${guestId}/contract`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contract_tier: tier }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Ký kết Minh Ước thất bại");
-      get().addToast(data.message || "Ký kết Minh Ước thành công!", "success");
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: `/api/immortal-aperture/guests/${guestId}/contract`,
+      body: { contract_tier: tier },
+      fallbackError: "Ký kết Minh Ước thất bại",
+      success: { toast: (data) => data.message || "Ký kết Minh Ước thành công!" },
+    });
   },
 
   fetchApertureSwarms: async (forceRefresh = false) => {
@@ -1926,91 +1417,53 @@ export const createApertureSlice: StateCreator<ApiResponseData, ApiResponseData,
   },
 
   materializeGuFromSwarm: async (guId: string, guRank: number, equip = true) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/swarms/materialize`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ gu_id: guId, gu_rank: guRank, equip }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Rút Cổ trùng thất bại");
-      get().addToast(data.message || "Rút Cổ trùng thành công!", "success");
-      const player = get().player;
-      await Promise.all([
-        get().fetchApertureSwarms(true),
-        get().fetchGuInventory(true),
-        player ? get().fetchPlayerStatus(player.id, true) : Promise.resolve(),
-      ]);
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: "/api/immortal-aperture/swarms/materialize",
+      body: { gu_id: guId, gu_rank: guRank, equip },
+      fallbackError: "Rút Cổ trùng thất bại",
+      success: { toast: (data) => data.message || "Rút Cổ trùng thành công!" },
+      refresh: () => {
+        const player = get().player;
+        return Promise.all([
+          get().fetchApertureSwarms(true),
+          get().fetchGuInventory(true),
+          player ? get().fetchPlayerStatus(player.id, true) : Promise.resolve(),
+        ]);
+      },
+    });
   },
 
   dematerializeGuToSwarm: async (instanceId: string) => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/swarms/dematerialize`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ instance_id: instanceId }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Thả Cổ vào Tiên Khiếu thất bại");
-      get().addToast(data.message || "Thả Cổ vào Tiên Khiếu thành công!", "success");
-      const player = get().player;
-      await Promise.all([
-        get().fetchApertureSwarms(true),
-        get().fetchGuInventory(true),
-        player ? get().fetchPlayerStatus(player.id, true) : Promise.resolve(),
-      ]);
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: "/api/immortal-aperture/swarms/dematerialize",
+      body: { instance_id: instanceId },
+      fallbackError: "Thả Cổ vào Tiên Khiếu thất bại",
+      success: { toast: (data) => data.message || "Thả Cổ vào Tiên Khiếu thành công!" },
+      refresh: () => {
+        const player = get().player;
+        return Promise.all([
+          get().fetchApertureSwarms(true),
+          get().fetchGuInventory(true),
+          player ? get().fetchPlayerStatus(player.id, true) : Promise.resolve(),
+        ]);
+      },
+    });
   },
 
   depositAllHealthyGus: async () => {
-    const { token } = get();
-    if (!token || !get().beginAction("aperture")) return false;
-    set({ error: null });
-    try {
-      const response = await authFetch(`${BACKEND_URL}/api/immortal-aperture/swarms/deposit-all`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Thu hồi Cổ trùng thất bại");
-      get().addToast(data.message || "Thu hồi Cổ trùng thành công!", "success");
-      const player = get().player;
-      await Promise.all([
-        get().fetchApertureSwarms(true),
-        get().fetchGuInventory(true),
-        player ? get().fetchPlayerStatus(player.id, true) : Promise.resolve(),
-      ]);
-      return true;
-    } catch (caught: unknown) {
-      const err = caught instanceof Error ? caught : new Error(String(caught));
-      set({ error: err.message });
-      get().addToast(err.message, "error");
-      return false;
-    } finally {
-      get().endAction("aperture");
-    }
+    return port.run({
+      path: "/api/immortal-aperture/swarms/deposit-all",
+      fallbackError: "Thu hồi Cổ trùng thất bại",
+      success: { toast: (data) => data.message || "Thu hồi Cổ trùng thành công!" },
+      refresh: () => {
+        const player = get().player;
+        return Promise.all([
+          get().fetchApertureSwarms(true),
+          get().fetchGuInventory(true),
+          player ? get().fetchPlayerStatus(player.id, true) : Promise.resolve(),
+        ]);
+      },
+    });
   },
-});
+  };
+};

@@ -281,13 +281,12 @@ func CultivateNPC(c *gin.Context) {
 	cost := int64(rank * subRank * 100)
 	gain := int64(math.Max(10, 20+talent/2))
 	threshold := int64(rank * subRank * 100)
-	res, err := tx.Exec(`UPDATE players SET primeval_stones=primeval_stones-$2 WHERE id=$1 AND primeval_stones >= $2`, playerID, cost)
-	if err != nil {
+	if _, err := DebitStones(c.Request.Context(), tx, playerID, StonesPrimeval, float64(cost), true); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusConflict, gin.H{"error": "Không đủ nguyên thạch"})
+			return
+		}
 		httperr.Respond(c, httperr.Internal("Database error", err))
-		return
-	}
-	if n, _ := res.RowsAffected(); n != 1 {
-		c.JSON(http.StatusConflict, gin.H{"error": "Không đủ nguyên thạch"})
 		return
 	}
 	experience += gain
@@ -381,7 +380,7 @@ func AscendVariantNPC(c *gin.Context) {
 	}
 
 	_, _ = tx.Exec(`UPDATE immortal_apertures SET immortal_essence = immortal_essence - $1, updated_at = NOW() WHERE id = $2`, essenceCost, apertureID)
-	_, _ = tx.Exec(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2`, stoneCost, playerID)
+	_, _ = DebitStones(c.Request.Context(), tx, playerID, StonesImmortal, stoneCost, false)
 
 	const immortalDaoMarks = 1500
 	_, err = tx.Exec(`

@@ -160,17 +160,19 @@ func CreateBuybackOrder(c *gin.Context) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không đủ Tiên Nguyên Thạch (Cần %.3f, hiện có %.3f)", totalLocked, creator.ImmortalStones)})
 				return
 			}
-			_, err = tx.Exec(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2`, totalLocked, creator.ID)
+			if _, err := DebitStones(c.Request.Context(), tx, creator.ID, StonesImmortal, totalLocked, false); err != nil {
+				httperr.Respond(c, httperr.Internal("Lỗi khấu trừ tài sản", err))
+				return
+			}
 		} else {
 			if creator.PrimevalStones < totalLocked {
 				c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không đủ Nguyên Thạch (Cần %.3f, hiện có %.3f)", totalLocked, creator.PrimevalStones)})
 				return
 			}
-			_, err = tx.Exec(`UPDATE players SET primeval_stones = primeval_stones - $1 WHERE id = $2`, totalLocked, creator.ID)
-		}
-		if err != nil {
-			httperr.Respond(c, httperr.Internal("Lỗi khấu trừ tài sản", err))
-			return
+			if _, err := DebitStones(c.Request.Context(), tx, creator.ID, StonesPrimeval, totalLocked, false); err != nil {
+				httperr.Respond(c, httperr.Internal("Lỗi khấu trừ tài sản", err))
+				return
+			}
 		}
 	} else {
 		// SELL Order: Lock 4% upfront fee + lock seller items
@@ -179,17 +181,19 @@ func CreateBuybackOrder(c *gin.Context) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không đủ Tiên Nguyên Thạch nộp phí niêm yết (Cần %.3f, hiện có %.3f)", upfrontFee, creator.ImmortalStones)})
 				return
 			}
-			_, err = tx.Exec(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2`, upfrontFee, creator.ID)
+			if _, err := DebitStones(c.Request.Context(), tx, creator.ID, StonesImmortal, upfrontFee, false); err != nil {
+				httperr.Respond(c, httperr.Internal("Lỗi khấu trừ phí niêm yết", err))
+				return
+			}
 		} else {
 			if creator.PrimevalStones < upfrontFee {
 				c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không đủ Nguyên Thạch nộp phí niêm yết (Cần %.3f, hiện có %.3f)", upfrontFee, creator.PrimevalStones)})
 				return
 			}
-			_, err = tx.Exec(`UPDATE players SET primeval_stones = primeval_stones - $1 WHERE id = $2`, upfrontFee, creator.ID)
-		}
-		if err != nil {
-			httperr.Respond(c, httperr.Internal("Lỗi khấu trừ phí niêm yết", err))
-			return
+			if _, err := DebitStones(c.Request.Context(), tx, creator.ID, StonesPrimeval, upfrontFee, false); err != nil {
+				httperr.Respond(c, httperr.Internal("Lỗi khấu trừ phí niêm yết", err))
+				return
+			}
 		}
 
 		if req.ItemType == "Material" {
@@ -462,11 +466,11 @@ func SellToBuybackOrder(c *gin.Context) {
 		if err != nil || !HasBaoHoangAccess(buyer.GuInventory) {
 			unfilled := o.QuantityRequested - o.QuantityFilled
 			refundAmt := pricing.Quantize(float64(unfilled) * o.UnitPrice)
+			refundCurrency := StonesPrimeval
 			if o.Currency == "immortal" {
-				_, _ = tx.Exec(`UPDATE players SET immortal_stones = immortal_stones + $1 WHERE id = $2`, refundAmt, buyerUUID)
-			} else {
-				_, _ = tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, refundAmt, buyerUUID)
+				refundCurrency = StonesImmortal
 			}
+			_, _ = CreditStones(c.Request.Context(), tx, buyerUUID, refundCurrency, refundAmt)
 			_, _ = tx.Exec(`UPDATE buyback_orders SET status = 'CANCELLED' WHERE id = $1`, orderUUID)
 			_ = tx.Commit()
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Người mua không còn đủ điều kiện kết nối Bảo Hoàng Thiên. Đơn thu mua đã bị hủy và hoàn tiền."})
@@ -585,16 +589,13 @@ func SellToBuybackOrder(c *gin.Context) {
 			}
 		}
 
+		payoutCurrency := StonesPrimeval
 		if o.Currency == "immortal" {
-			if _, err := tx.Exec(`UPDATE players SET immortal_stones = immortal_stones + $1 WHERE id = $2`, sellerPayout, actor.ID); err != nil {
-				httperr.Respond(c, httperr.Internal("Lỗi cộng Tiên Nguyên Thạch", err))
-				return
-			}
-		} else {
-			if _, err := tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, sellerPayout, actor.ID); err != nil {
-				httperr.Respond(c, httperr.Internal("Lỗi cộng Nguyên Thạch", err))
-				return
-			}
+			payoutCurrency = StonesImmortal
+		}
+		if _, err := CreditStones(c.Request.Context(), tx, actor.ID, payoutCurrency, sellerPayout); err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi cộng tiền cho người bán", err))
+			return
 		}
 
 		newFilled := o.QuantityFilled + tradeQty
@@ -642,32 +643,26 @@ func SellToBuybackOrder(c *gin.Context) {
 		sellerPayout := totalCost - commission
 		sellerUUID := uuid.MustParse(o.BuyerID)
 
+		dealCurrency := StonesPrimeval
 		if o.Currency == "immortal" {
 			if actor.ImmortalStones < totalCost {
 				c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không đủ Tiên Nguyên Thạch (Cần %.3f, hiện có %.3f)", totalCost, actor.ImmortalStones)})
 				return
 			}
-			if _, err := tx.Exec(`UPDATE players SET immortal_stones = immortal_stones - $1 WHERE id = $2 AND immortal_stones >= $1`, totalCost, actor.ID); err != nil {
-				httperr.Respond(c, httperr.Internal("Lỗi trừ Tiên Nguyên Thạch", err))
-				return
-			}
-			if _, err := tx.Exec(`UPDATE players SET immortal_stones = immortal_stones + $1 WHERE id = $2`, sellerPayout, sellerUUID); err != nil {
-				httperr.Respond(c, httperr.Internal("Lỗi cộng Tiên Nguyên Thạch cho người bán", err))
-				return
-			}
+			dealCurrency = StonesImmortal
 		} else {
 			if actor.PrimevalStones < totalCost {
 				c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Không đủ Nguyên Thạch (Cần %.3f, hiện có %.3f)", totalCost, actor.PrimevalStones)})
 				return
 			}
-			if _, err := tx.Exec(`UPDATE players SET primeval_stones = primeval_stones - $1 WHERE id = $2 AND primeval_stones >= $1`, totalCost, actor.ID); err != nil {
-				httperr.Respond(c, httperr.Internal("Lỗi trừ Nguyên Thạch", err))
-				return
-			}
-			if _, err := tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, sellerPayout, sellerUUID); err != nil {
-				httperr.Respond(c, httperr.Internal("Lỗi cộng Nguyên Thạch cho người bán", err))
-				return
-			}
+		}
+		if _, err := DebitStones(c.Request.Context(), tx, actor.ID, dealCurrency, totalCost, true); err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi trừ tiền", err))
+			return
+		}
+		if _, err := CreditStones(c.Request.Context(), tx, sellerUUID, dealCurrency, sellerPayout); err != nil {
+			httperr.Respond(c, httperr.Internal("Lỗi cộng tiền cho người bán", err))
+			return
 		}
 
 		if o.ItemType == "Material" {
@@ -857,12 +852,11 @@ func CancelBuybackOrder(c *gin.Context) {
 
 	if orderType == "BUY" {
 		refundAmount := pricing.Quantize(float64(unfilledQty) * unitPrice)
+		refundCurrency := StonesPrimeval
 		if currency == "immortal" {
-			_, err = tx.Exec(`UPDATE players SET immortal_stones = immortal_stones + $1 WHERE id = $2`, refundAmount, creator.ID)
-		} else {
-			_, err = tx.Exec(`UPDATE players SET primeval_stones = primeval_stones + $1 WHERE id = $2`, refundAmount, creator.ID)
+			refundCurrency = StonesImmortal
 		}
-		if err != nil {
+		if _, err := CreditStones(c.Request.Context(), tx, creator.ID, refundCurrency, refundAmount); err != nil {
 			httperr.Respond(c, httperr.Internal("Lỗi hoàn tiền đơn thu mua", err))
 			return
 		}

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/binary"
@@ -217,8 +218,22 @@ func resolveDeathArenaTurnBasedMatch(tournamentID, matchID, teamAID, teamBID str
 		return fmt.Errorf("load death arena round reward: %w", err)
 	}
 	if reward > 0 {
-		if _, err := tx.Exec(`UPDATE players SET primeval_stones=primeval_stones+$1 WHERE id IN (SELECT player_id FROM death_arena_team_members WHERE team_id=$2 AND eliminated=false)`, reward, winnerID); err != nil {
-			return fmt.Errorf("award death arena round reward: %w", err)
+		rows, err := tx.Query(`SELECT player_id FROM death_arena_team_members WHERE team_id=$1 AND eliminated=false`, winnerID)
+		if err != nil {
+			return fmt.Errorf("load death arena round reward recipients: %w", err)
+		}
+		var recipients []uuid.UUID
+		for rows.Next() {
+			var playerID uuid.UUID
+			if scanErr := rows.Scan(&playerID); scanErr == nil {
+				recipients = append(recipients, playerID)
+			}
+		}
+		rows.Close()
+		for _, playerID := range recipients {
+			if _, err := CreditStones(context.Background(), tx, playerID, StonesPrimeval, float64(reward)); err != nil {
+				return fmt.Errorf("award death arena round reward: %w", err)
+			}
 		}
 	}
 	if err := tx.Commit(); err != nil {
@@ -273,7 +288,11 @@ func resolveMartialArenaTurnBasedMatch(tournamentID, matchID, combatantAID, comb
 		return fmt.Errorf("load martial arena round reward: %w", err)
 	}
 	if reward > 0 {
-		if _, err := tx.Exec(`UPDATE players SET primeval_stones=primeval_stones+$1 WHERE id=(SELECT player_id FROM martial_combatants WHERE id=$2)`, reward, winnerID); err != nil {
+		var playerID uuid.UUID
+		if err := tx.QueryRow(`SELECT player_id FROM martial_combatants WHERE id=$1`, winnerID).Scan(&playerID); err != nil {
+			return fmt.Errorf("load martial arena reward recipient: %w", err)
+		}
+		if _, err := CreditStones(context.Background(), tx, playerID, StonesPrimeval, float64(reward)); err != nil {
 			return fmt.Errorf("award martial arena round reward: %w", err)
 		}
 	}
